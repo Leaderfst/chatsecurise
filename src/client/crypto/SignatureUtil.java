@@ -25,8 +25,4 @@ public class SignatureUtil {
 
         return signature.verify(signatureBytes);
     }
-
-    public boolean verify(String password, String storedHash) {
-        return false;
-    }
 }

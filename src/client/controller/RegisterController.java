@@ -1,7 +1,7 @@
 package client.controller;
 
-import service.AuthService;
-import util.LoggerUtil;
+import client.service.AuthService;
+import serveur.util.LoggerUtil;
 
 public class RegisterController {
 

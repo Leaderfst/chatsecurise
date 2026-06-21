@@ -1,15 +1,12 @@
 package main;
 
-import network.ServerSocketHandler;
 import serveur.util.LoggerUtil;
-import util.Constants;
-import util.LoggerUtil;
+import serveur.util.Constants;
 
 public class MainServer {
 
     public static void main(String[] args) {
 
-        LoggerUtil LoggerUtil;
         try {
             LoggerUtil.log("Démarrage du serveur...");
 

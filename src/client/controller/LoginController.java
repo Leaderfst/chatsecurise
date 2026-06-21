@@ -1,9 +1,9 @@
 package client.controller;
 
-import service.AuthService;
-import model.Utilisateur;
-import exception.AuthenticationException;
-import util.LoggerUtil;
+import client.service.AuthService;
+import commun.model.Utilisateur;
+import commun.exception.AuthenticationException;
+import serveur.util.LoggerUtil;
 
 public class LoginController {
 

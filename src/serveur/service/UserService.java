@@ -1,7 +1,7 @@
 package serveur.service;
 
 
-import model.UserStore;
+import commun.model.UserStore;
 
 public class UserService {
 

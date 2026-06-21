@@ -1,8 +1,8 @@
 package client.controller;
 
-import service.MessageService;
-import model.Message;
-import crypto.AESUtil;
+import client.service.MessageService;
+import commun.model.Message;
+import client.crypto.AESUtil;
 
 import javax.crypto.SecretKey;
 
@@ -15,7 +15,7 @@ public class ChatController {
     }
 
     // 📤 envoyer message
-    public client.controller.Message sendMessage(String sender, String content) {
+    public Message sendMessage(String sender, String content) {
 
         try {
             return messageService.sendMessage(sender, content);

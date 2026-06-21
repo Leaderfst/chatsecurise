@@ -1,6 +1,6 @@
 package client.controller;
-import service.UserService;
-import model.Utilisateur;
+import client.service.UserService;
+import commun.model.Utilisateur;
 
 public class ProfileController {
 

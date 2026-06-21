@@ -1,7 +1,7 @@
 package client.service;
 
-import model.Utilisateur;
-import repository.UserRepository;
+import commun.model.Utilisateur;
+import serveur.repository.UserRepository;
 
 public class UserService {
 

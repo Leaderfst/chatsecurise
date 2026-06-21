@@ -1,6 +1,6 @@
 package serveur.dao;
 
-import model.Utilisateur;
+import commun.model.Utilisateur;
 
 import java.sql.*;
 

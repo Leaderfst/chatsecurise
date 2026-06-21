@@ -1,6 +1,6 @@
 package serveur.dao;
 
-import model.Conversation;
+import commun.model.Conversation;
 
 import java.sql.*;
 

@@ -1,21 +1,19 @@
 package serveur.service;
 
-import client.crypto.SignatureUtil;
-import commun.dto.LoginRequest;
-import model.UserStore;
-import security.PasswordHasher;
+import commun.model.UserStore;
+import serveur.security.PasswordHasher;
 
 public class AuthService {
 
     // 🔓 connexion
     public static boolean login(String username, String password) {
-        LoginRequest UserStore = null;
-        String storedHash = UserStore.getPassword(username);
+        if (!UserStore.userExists(username)) return false;
+        String storedPassword = UserStore.users.get(username);
+        return storedPassword.equals(password);
+    }
 
-        if (storedHash == null) return false;
-
-        SignatureUtil PasswordHasher = null;
-        boolean verify = PasswordHasher.verify(password, storedHash);
-        return verify;
+    // 📝 inscription
+    public static boolean register(String username, String password) {
+        return UserStore.register(username, password);
     }
 }

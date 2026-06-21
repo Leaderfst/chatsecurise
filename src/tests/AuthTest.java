@@ -3,18 +3,14 @@ package tests;
 
 import commun.model.UserStore;
 import serveur.util.LoggerUtil;
-import service.AuthService;
-import util.LoggerUtil;
 
 public class AuthTest {
 
     public static void main(String[] args) {
 
-        LoggerUtil LoggerUtil = null;
         serveur.util.LoggerUtil.log("TEST AUTH START");
 
         // 🔐 test inscription
-        UserStore AuthService = null;
         boolean register = UserStore.register("alice", "1234");
 
         System.out.println("Register result: " + register);

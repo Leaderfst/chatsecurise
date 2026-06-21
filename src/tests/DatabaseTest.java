@@ -1,13 +1,11 @@
 package tests;
 
-import dao.DatabaseConnection;
-import repository.UserRepository;
-import repository.MessageRepository;
-import model.Utilisateur;
-import model.Message;
+import serveur.repository.UserRepository;
+import serveur.repository.MessageRepository;
+import commun.model.Utilisateur;
+import commun.model.Message;
 import serveur.dao.DatabaseConnection;
 import serveur.util.LoggerUtil;
-import util.LoggerUtil;
 
 import java.sql.Connection;
 
@@ -15,12 +13,10 @@ public class DatabaseTest {
 
     public static void main(String[] args) {
 
-        LoggerUtil LoggerUtil = null;
         LoggerUtil.log("=== TEST DATABASE START ===");
 
         try {
             // 🔌 test connexion DB
-            serveur.dao.DatabaseConnection DatabaseConnection = null;
             Connection conn = DatabaseConnection.getConnection();
 
             if (conn != null) {
@@ -31,7 +27,7 @@ public class DatabaseTest {
             }
 
             // 👤 TEST USER REPOSITORY
-            tests.UserRepository userRepo = new UserRepository();
+            serveur.repository.UserRepository userRepo = new serveur.repository.UserRepository();
 
             Utilisateur user = new Utilisateur("testUser", "hash123");
 

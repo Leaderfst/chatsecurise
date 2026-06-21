@@ -29,4 +29,8 @@ public class UserStore {
     public static void updateProfile(String username, String bio) {
         profiles.put(username, bio);
     }
+
+    public static boolean userExists(String username) {
+        return users.containsKey(username);
+    }
 }

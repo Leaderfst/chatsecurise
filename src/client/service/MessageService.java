@@ -1,9 +1,9 @@
 package client.service;
 
-import model.Message;
-import repository.MessageRepository;
-import crypto.AESUtil;
-import crypto.SignatureUtil;
+import commun.model.Message;
+import serveur.repository.MessageRepository;
+import client.crypto.AESUtil;
+import client.crypto.SignatureUtil;
 
 import javax.crypto.SecretKey;
 import java.security.PrivateKey;

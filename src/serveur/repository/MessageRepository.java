@@ -1,7 +1,7 @@
 package serveur.repository;
 
-import dao.MessageDAO;
-import model.Message;
+import serveur.dao.MessageDAO;
+import commun.model.Message;
 
 import java.util.List;
 

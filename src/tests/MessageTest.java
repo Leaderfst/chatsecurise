@@ -3,9 +3,8 @@ package tests;
 
 
 import serveur.util.LoggerUtil;
-import service.MessageService;
-import security.AESManager;
-import util.LoggerUtil;
+import serveur.service.MessageService;
+import serveur.security.AESManager;
 
 import javax.crypto.SecretKey;
 
@@ -13,7 +12,6 @@ public class MessageTest {
 
     public static void main(String[] args) {
 
-        LoggerUtil LoggerUtil = null;
         try {
             LoggerUtil.log("TEST MESSAGE START");
 

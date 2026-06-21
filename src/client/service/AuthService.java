@@ -1,9 +1,10 @@
 package client.service;
 
-import model.Utilisateur;
-import repository.UserRepository;
-import crypto.SignatureUtil;
-import exception.AuthenticationException;
+import commun.model.Utilisateur;
+import serveur.repository.UserRepository;
+import client.crypto.SignatureUtil;
+import client.crypto.RSAUtil;
+import commun.exception.AuthenticationException;
 
 import java.security.KeyPair;
 
@@ -42,6 +43,6 @@ public class AuthService {
 
     // 🔑 générer clé utilisateur (option crypto avancée)
     public KeyPair generateUserKeys() throws Exception {
-        return crypto.RSAUtil.generateKeyPair();
+        return RSAUtil.generateKeyPair();
     }
 }

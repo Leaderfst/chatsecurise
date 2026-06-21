@@ -1,7 +1,7 @@
 package serveur.dao;
 
 
-import model.Message;
+import commun.model.Message;
 
 import java.sql.*;
 import java.util.ArrayList;

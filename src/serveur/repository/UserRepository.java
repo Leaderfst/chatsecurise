@@ -1,8 +1,8 @@
 package serveur.repository;
 
 
-import dao.UserDAO;
-import model.Utilisateur;
+import serveur.dao.UserDAO;
+import commun.model.Utilisateur;
 
 public class UserRepository {
 

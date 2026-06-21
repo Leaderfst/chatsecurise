@@ -20,6 +20,13 @@ public class RSAUtil {
     }
 
     public static KeyPair generateKeyPair() {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            return generator.generateKeyPair();
+        } catch (NoSuchAlgorithmException e) {
+            throw new RuntimeException("RSA key generation failed", e);
+        }
     }
 
     public PublicKey getPublicKey() {
@@ -34,7 +41,10 @@ public class RSAUtil {
     }
 
     // déchiffrer
-    public String decrypt(String message) throws Exception {
-        return null;
+    public String decrypt(String encryptedMessage) throws Exception {
+        Cipher cipher = Cipher.getInstance("RSA");
+        cipher.init(Cipher.DECRYPT_MODE, privateKey);
+        byte[] decoded = Base64.getDecoder().decode(encryptedMessage);
+        return new String(cipher.doFinal(decoded));
     }
 }
