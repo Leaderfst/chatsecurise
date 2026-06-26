@@ -8,37 +8,38 @@ import java.security.PublicKey;
 
 public class CryptoService {
 
-    private SecretKey aesKey;
+    private final SecretKey aesKey;
 
-    // 🔐 générer session sécurisée
     public CryptoService() throws Exception {
         this.aesKey = AESManager.generateKey();
     }
 
-    // 🔑 récupérer clé AES
     public SecretKey getSessionKey() {
         return aesKey;
     }
 
-    // 🔐 chiffrer message
+    // Retourne "ivHex:encryptedBase64"
     public String encryptMessage(String msg) {
         try {
-            return AESManager.encrypt(msg, aesKey);
+            byte[] iv = AESManager.generateIv();
+            String encrypted = AESManager.encrypt(msg, aesKey, iv);
+            return AESManager.ivToHex(iv) + ":" + encrypted;
         } catch (Exception e) {
-            throw new RuntimeException(e);
+            throw new RuntimeException("Erreur chiffrement", e);
         }
     }
 
-    // 🔓 déchiffrer message
-    public String decryptMessage(String msg) {
+    // Attend le format "ivHex:encryptedBase64"
+    public String decryptMessage(String ivAndCipher) {
         try {
-            return AESManager.decrypt(msg, aesKey);
+            String[] parts = ivAndCipher.split(":", 2);
+            byte[] iv = AESManager.hexToIv(parts[0]);
+            return AESManager.decrypt(parts[1], aesKey, iv);
         } catch (Exception e) {
-            throw new RuntimeException(e);
+            throw new RuntimeException("Erreur déchiffrement", e);
         }
     }
 
-    // 🔑 obtenir clé publique d’un user (RSA)
     public PublicKey getUserPublicKey(String username) {
         return RSAKeyManager.getPublicKey(username);
     }

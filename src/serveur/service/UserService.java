@@ -1,22 +1,40 @@
 package serveur.service;
 
+import commun.model.Utilisateur;
+import serveur.repository.UserRepository;
+import serveur.util.LoggerUtil;
 
-import commun.model.UserStore;
+import java.util.List;
 
+/**
+ * Service utilisateur côté serveur.
+ * CORRECTIONS :
+ *  - Suppression de UserStore (HashMap en mémoire) → UserRepository + PostgreSQL
+ *  - Ajout findById, findAllActive, deactivateUser
+ */
 public class UserService {
 
-    // 🔍 vérifier si user existe
-    public static boolean exists(String username) {
-        return UserStore.userExists(username);
+    private final UserRepository userRepository = new UserRepository();
+
+    public boolean exists(String username) {
+        return userRepository.exists(username);
     }
 
-    // 👤 récupérer profil
-    public static String getProfile(String username) {
-        return UserStore.getProfile(username);
+    public Utilisateur findByUsername(String username) {
+        return userRepository.findByUsername(username);
     }
 
-    // ✏️ modifier profil
-    public static void updateProfile(String username, String bio) {
-        UserStore.updateProfile(username, bio);
+    public Utilisateur findById(int userId) {
+        return userRepository.findById(userId);
+    }
+
+    public List<Utilisateur> findAllActive() {
+        return userRepository.findAllActive();
+    }
+
+    public void deactivateUser(int userId) {
+        boolean ok = userRepository.deactivateUser(userId);
+        if (ok) LoggerUtil.log("Compte désactivé : userId=" + userId);
+        else    LoggerUtil.error("Échec désactivation : userId=" + userId);
     }
 }

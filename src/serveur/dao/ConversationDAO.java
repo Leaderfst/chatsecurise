@@ -1,47 +1,20 @@
 package serveur.dao;
 
-import commun.model.Conversation;
-
-import java.sql.*;
-
+/**
+ * SUPPRIMÉ — Ce DAO ne correspond à aucune table du schéma SQL.
+ *
+ * Le schéma SQL ne contient PAS de table 'conversations'.
+ * Les conversations sont représentées par la vue vw_conversations
+ * construite à partir de la table MESSAGE.
+ *
+ * REMPLACEMENT :
+ *  - Pour lister les conversations : MessageDAO.getConversation(userId1, userId2)
+ *  - La vue vw_conversations en PostgreSQL fait ce travail côté base
+ *
+ * Cette classe est conservée vide pour éviter des erreurs de compilation.
+ * Elle peut être supprimée du projet.
+ */
+@Deprecated
 public class ConversationDAO {
-
-    public boolean createConversation(String id) {
-
-        String sql = "INSERT INTO conversations(id) VALUES(?)";
-
-        try {
-            PreparedStatement ps = DatabaseConnection.getConnection().prepareStatement(sql);
-
-            ps.setString(1, id);
-
-            return ps.executeUpdate() > 0;
-
-        } catch (SQLException e) {
-            System.out.println("Erreur ConversationDAO: " + e.getMessage());
-        }
-
-        return false;
-    }
-
-    public Conversation findById(String id) {
-        String sql = "SELECT * FROM conversations WHERE id=?";
-
-        try {
-            PreparedStatement ps = DatabaseConnection.getConnection().prepareStatement(sql);
-
-            ps.setString(1, id);
-
-            ResultSet rs = ps.executeQuery();
-
-            if (rs.next()) {
-                return new Conversation(id);
-            }
-
-        } catch (SQLException e) {
-            System.out.println("Erreur find conversation: " + e.getMessage());
-        }
-
-        return null;
-    }
+    // Voir MessageDAO pour les opérations sur les conversations
 }

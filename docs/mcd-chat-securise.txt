@@ -1,0 +1,174 @@
+MODÈLE CONCEPTUEL DE DONNÉES - CHAT SÉCURISÉ
+=============================================
+
+ENTITÉ: UTILISATEUR
+────────────────────
+Identifiant: user_id (INT, Auto-increment)
+Attributs:
+  - username (VARCHAR(50), UNIQUE, NOT NULL)
+  - email (VARCHAR(100), UNIQUE, NOT NULL)
+  - password_hash (VARCHAR(255), NOT NULL)
+  - public_key_rsa (LONGTEXT, NOT NULL)        [Clé RSA publique en Base64]
+  - is_active (BOOLEAN, DEFAULT TRUE)
+  - created_at (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+  - last_login (TIMESTAMP, NULLABLE)
+
+Contraintes:
+  - PK: user_id
+  - UNIQUE: username
+  - UNIQUE: email
+  - CHECK: username NOT EMPTY
+
+
+ENTITÉ: MESSAGE
+───────────────
+Identifiant: message_id (INT, Auto-increment)
+Attributs:
+  - sender_id (INT, NOT NULL, FK)             → UTILISATEUR.user_id
+  - receiver_id (INT, NOT NULL, FK)           → UTILISATEUR.user_id
+  - encrypted_content (LONGTEXT, NOT NULL)    [Contenu chiffré AES-256-CBC]
+  - iv (VARCHAR(255), NOT NULL)               [Vecteur d'initialisation]
+  - signature (VARCHAR(512), NOT NULL)        [Signature RSA SHA-256]
+  - created_at (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+  - is_read (BOOLEAN, DEFAULT FALSE)
+
+Contraintes:
+  - PK: message_id
+  - FK: sender_id REFERENCES UTILISATEUR(user_id) ON DELETE CASCADE
+  - FK: receiver_id REFERENCES UTILISATEUR(user_id) ON DELETE CASCADE
+  - CHECK: sender_id ≠ receiver_id
+
+
+ENTITÉ: SESSION_KEY
+───────────────────
+Identifiant: key_id (INT, Auto-increment)
+Attributs:
+  - user_id (INT, NOT NULL, FK)               → UTILISATEUR.user_id
+  - encrypted_aes_key (LONGTEXT, NOT NULL)    [Clé AES chiffr. RSA]
+  - created_at (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+  - expires_at (TIMESTAMP, NULLABLE)
+
+Contraintes:
+  - PK: key_id
+  - FK: user_id REFERENCES UTILISATEUR(user_id) ON DELETE CASCADE
+
+
+ASSOCIATIONS
+════════════
+
+1. UTILISATEUR ──(ENVOIE)─→ MESSAGE
+   Cardinalité: 1 ... N
+   Description: Un utilisateur envoie zéro ou plusieurs messages
+   Implémentation: MESSAGE.sender_id → UTILISATEUR.user_id
+
+2. UTILISATEUR ──(REÇOIT)─→ MESSAGE
+   Cardinalité: 1 ... N
+   Description: Un utilisateur reçoit zéro ou plusieurs messages
+   Implémentation: MESSAGE.receiver_id → UTILISATEUR.user_id
+
+3. UTILISATEUR ──(POSSÈDE)─→ SESSION_KEY
+   Cardinalité: 1 ... N
+   Description: Un utilisateur possède zéro ou plusieurs clés de session
+   Implémentation: SESSION_KEY.user_id → UTILISATEUR.user_id
+
+
+NOTES IMPORTANTES
+═════════════════
+
+1. CHIFFREMENT ET SIGNATURES
+   - encrypted_content: Message chiffré avec AES-256-CBC
+   - iv: Vecteur d'initialisation (16 bytes) stocké en hexadécimal
+   - signature: Hash SHA-256 signé avec RSA 2048 (Base64)
+
+2. SÉCURITÉ
+   - Les mots de passe sont hachés avec bcrypt (NOT stored in plain)
+   - La clé publique RSA est stockée en Base64
+   - Les clés privées RSA NE sont JAMAIS stockées en BDD
+   - Les clés AES sont chiffrées avec RSA avant stockage
+
+3. CONTRAINTES D'INTÉGRITÉ
+   - Un message ne peut pas être envoyé et reçu par le même user
+   - Un receiver_id supprimé → messages supprimés en cascade
+   - Un sender_id supprimé → messages supprimés en cascade
+
+4. PERFORMANCE
+   - Index sur sender_id et receiver_id (recherche rapide)
+   - Index sur user_id (recherche utilisateur)
+   - Index sur created_at (tri chronologique)
+
+5. RÈGLES MÉTIER
+   - Un utilisateur peut avoir plusieurs clés de session
+   - Une session_key expire après un certain temps
+   - Un message est marqué is_read quand le receiver l'ouvre
+
+
+DICTIONNAIRE DES DONNÉES
+════════════════════════
+
+user_id
+  Type: INT AUTO_INCREMENT
+  Domaine: [1, 2^31-1]
+  Signification: Identifiant unique de l'utilisateur
+  Exemple: 1, 2, 3...
+
+username
+  Type: VARCHAR(50)
+  Domaine: Caractères alphanumériques + tirets/points
+  Signification: Pseudo unique de l'utilisateur
+  Exemple: "ali_2023", "marie.dupont"
+  Contraintes: UNIQUE, NOT NULL, MIN 3 chars
+
+email
+  Type: VARCHAR(100)
+  Domaine: Format email valide
+  Signification: Email unique de l'utilisateur
+  Exemple: "user@example.com"
+  Contraintes: UNIQUE, NOT NULL, FORMAT EMAIL
+
+password_hash
+  Type: VARCHAR(255)
+  Domaine: Chaîne de 60 caractères (bcrypt)
+  Signification: Hash sécurisé du mot de passe
+  Exemple: "$2a$12$R9h/cIPz0gi.URNN3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUga"
+  Note: Jamais stocké en clair
+
+public_key_rsa
+  Type: LONGTEXT
+  Domaine: Clé RSA 2048 en Base64
+  Signification: Clé publique RSA de l'utilisateur
+  Exemple: "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A..."
+  Taille: ~400-500 caractères
+
+message_id
+  Type: INT AUTO_INCREMENT
+  Domaine: [1, 2^31-1]
+  Signification: Identifiant unique du message
+  Exemple: 1, 2, 3...
+
+encrypted_content
+  Type: LONGTEXT
+  Domaine: Texte chiffré AES-256-CBC en Base64
+  Signification: Contenu du message chiffré
+  Exemple: "U2FsdGVkX1+w8dKZ3..."
+  Taille: Variable selon taille message original
+
+iv
+  Type: VARCHAR(255)
+  Domaine: Hexadécimal (32 caractères = 16 bytes)
+  Signification: Vecteur d'initialisation du chiffrement AES
+  Exemple: "a1b2c3d4e5f6..."
+  Note: Généré aléatoirement par AES
+
+signature
+  Type: VARCHAR(512)
+  Domaine: Signature RSA SHA-256 en Base64
+  Signification: Signature numérique du message (preuve d'authenticité)
+  Exemple: "xL3d5K+qR2..."
+  Taille: ~344 caractères (RSA 2048)
+
+is_read
+  Type: BOOLEAN
+  Domaine: {0, 1} ou {FALSE, TRUE}
+  Signification: Indique si le message a été lu
+  Exemple: FALSE (non lu), TRUE (lu)
+  Défaut: FALSE

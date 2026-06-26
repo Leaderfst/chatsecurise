@@ -1,48 +1,35 @@
 package client.service;
 
 import commun.model.Utilisateur;
-import serveur.repository.UserRepository;
-import client.crypto.SignatureUtil;
-import client.crypto.RSAUtil;
 import commun.exception.AuthenticationException;
+// import serveur.service.AuthService;
+import serveur.util.LoggerUtil;
 
-import java.security.KeyPair;
-
+/**
+ * Service d'authentification côté client.
+ * CORRECTIONS :
+ *  - Délègue à serveur.service.AuthService (unique source de vérité)
+ *  - Inscription requiert email (conforme au modèle Utilisateur et schéma SQL)
+ *  - Suppression de la gestion manuelle des clés RSA ici
+ *    (gérée dans serveur.service.AuthService)
+ */
 public class AuthService {
 
-    private UserRepository userRepository = new UserRepository();
+    private final serveur.service.AuthService serverAuth = new serveur.service.AuthService();
 
-    // 🔐 inscription
-    public boolean register(String username, String passwordHash) {
-
-        if (userRepository.exists(username)) {
+    // ─── Inscription ──────────────────────────────────────────────
+    public boolean register(String username, String email, String password) {
+        try {
+            return serverAuth.register(username, email, password);
+        } catch (Exception e) {
+            LoggerUtil.error("Erreur inscription : " + e.getMessage());
             return false;
         }
-
-        Utilisateur user = new Utilisateur(username, passwordHash);
-        return userRepository.save(user);
     }
 
-    // 🔓 login
-    public Utilisateur login(String username, String passwordHash)
+    // ─── Connexion ────────────────────────────────────────────────
+    public Utilisateur login(String username, String password)
             throws AuthenticationException {
-
-        Utilisateur user = userRepository.findByUsername(username);
-
-        if (user == null) {
-            throw new AuthenticationException("Utilisateur introuvable");
-        }
-
-        if (!user.getPasswordHash().equals(passwordHash)) {
-            throw new AuthenticationException("Mot de passe incorrect");
-        }
-
-        user.setOnline(true);
-        return user;
-    }
-
-    // 🔑 générer clé utilisateur (option crypto avancée)
-    public KeyPair generateUserKeys() throws Exception {
-        return RSAUtil.generateKeyPair();
+        return serverAuth.login(username, password);
     }
 }

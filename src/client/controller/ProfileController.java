@@ -1,23 +1,35 @@
 package client.controller;
-import client.service.UserService;
-import commun.model.Utilisateur;
 
+import commun.model.Utilisateur;
+import serveur.repository.UserRepository;
+import serveur.service.UserService;
+
+/**
+ * Contrôleur de profil.
+ * CORRECTIONS :
+ *  - Suppression de UserService.getProfile(String) / updateProfile(String, String)
+ *    qui travaillaient avec UserStore (HashMap)
+ *  - Utilisation de UserService → UserRepository → PostgreSQL
+ */
 public class ProfileController {
 
-    private UserService userService = new UserService();
+    private final UserService userService = new UserService();
 
-    // 👤 récupérer profil
+    // ─── Récupérer profil par username ────────────────────────────
     public Utilisateur getUser(String username) {
-        return userService.getUser(username);
+        return userService.findByUsername(username);
     }
 
-    // ✏️ mettre à jour profil
-    public void updateProfile(Utilisateur user) {
-        userService.updateProfile(user);
+    // ─── Récupérer profil par ID ──────────────────────────────────
+    public Utilisateur getUserById(int userId) {
+        return userService.findById(userId);
     }
 
-    // 📊 statut online/offline
+    // ─── Statut online/offline (en mémoire uniquement) ───────────
     public void setOnline(String username, boolean status) {
-        userService.setOnline(username, status);
+        Utilisateur user = userService.findByUsername(username);
+        if (user != null) {
+            user.setOnline(status);
+        }
     }
 }

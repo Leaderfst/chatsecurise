@@ -1,19 +1,105 @@
 package serveur.service;
 
-import commun.model.UserStore;
+import commun.model.Utilisateur;
+import commun.exception.AuthenticationException;
+import serveur.repository.UserRepository;
 import serveur.security.PasswordHasher;
+import serveur.security.RSAKeyManager;
+import serveur.util.LoggerUtil;
 
+import java.security.KeyPair;
+import java.time.LocalDateTime;
+
+/**
+ * Service d'authentification côté serveur.
+ * CORRECTIONS :
+ *  - Suppression de UserStore (HashMap en mémoire) → UserRepository + PostgreSQL
+ *  - Hash SHA-256 → BCrypt via PasswordHasher
+ *  - Inscription : email obligatoire, génération clé RSA, stockage public_key_rsa
+ *  - Login : vérification BCrypt, gestion compte verrouillé,
+ *    compteur tentatives échouées, mise à jour last_login
+ *  - Constante MAX_ATTEMPTS : verrouillage après 5 tentatives (15 min)
+ */
 public class AuthService {
 
-    // 🔓 connexion
-    public static boolean login(String username, String password) {
-        if (!UserStore.userExists(username)) return false;
-        String storedPassword = UserStore.users.get(username);
-        return storedPassword.equals(password);
+    private static final int MAX_FAILED_ATTEMPTS = 5;
+    private static final int LOCK_DURATION_MINUTES = 15;
+
+    private final UserRepository userRepository = new UserRepository();
+
+    // ─── Inscription ──────────────────────────────────────────────
+    public boolean register(String username, String email, String plainPassword)
+            throws Exception {
+
+        if (userRepository.exists(username)) {
+            LoggerUtil.warn("Inscription échouée : username déjà pris → " + username);
+            return false;
+        }
+        if (userRepository.existsByEmail(email)) {
+            LoggerUtil.warn("Inscription échouée : email déjà utilisé → " + email);
+            return false;
+        }
+
+        // Génération paire RSA pour le nouvel utilisateur
+        KeyPair keyPair  = RSAKeyManager.generateKeyPair();
+        String publicKey = RSAKeyManager.publicKeyToString(keyPair.getPublic());
+        // La clé privée doit être renvoyée au client et stockée localement (jamais en DB)
+
+        String passwordHash = PasswordHasher.hash(plainPassword);
+
+        Utilisateur user = new Utilisateur(username, email, passwordHash, publicKey);
+        boolean saved = userRepository.save(user);
+
+        if (saved) {
+            LoggerUtil.log("Inscription réussie : " + username);
+        }
+        return saved;
     }
 
-    // 📝 inscription
-    public static boolean register(String username, String password) {
-        return UserStore.register(username, password);
+    // ─── Connexion ────────────────────────────────────────────────
+    public Utilisateur login(String username, String plainPassword)
+            throws AuthenticationException {
+
+        Utilisateur user = userRepository.findByUsername(username);
+
+        if (user == null) {
+            LoggerUtil.warn("Login échoué : utilisateur inconnu → " + username);
+            throw new AuthenticationException("Identifiants incorrects.");
+        }
+
+        if (!user.isActive()) {
+            throw new AuthenticationException("Compte désactivé.");
+        }
+
+        // Vérification verrouillage
+        if (user.isLocked()) {
+            LoggerUtil.security("Compte verrouillé jusqu'à : " + user.getAccountLockedUntil());
+            throw new AuthenticationException("Compte temporairement verrouillé. Réessayez plus tard.");
+        }
+
+        // Vérification mot de passe BCrypt
+        if (!PasswordHasher.verify(plainPassword, user.getPasswordHash())) {
+            userRepository.incrementFailedAttempts(user.getUserId());
+
+            int attempts = user.getFailedLoginAttempts() + 1;
+            if (attempts >= MAX_FAILED_ATTEMPTS) {
+                LocalDateTime lockUntil = LocalDateTime.now().plusMinutes(LOCK_DURATION_MINUTES);
+                userRepository.lockAccount(user.getUserId(), lockUntil);
+                LoggerUtil.security("Compte verrouillé (5 tentatives) : " + username);
+                throw new AuthenticationException(
+                        "Trop de tentatives. Compte verrouillé pour " + LOCK_DURATION_MINUTES + " minutes.");
+            }
+
+            LoggerUtil.warn("Mot de passe incorrect (" + attempts + "/5) : " + username);
+            throw new AuthenticationException("Identifiants incorrects.");
+        }
+
+        // Succès : réinitialiser le compteur et mettre à jour last_login
+        userRepository.resetFailedAttempts(user.getUserId());
+        userRepository.updateLastLogin(user.getUserId());
+        user.setOnline(true);
+
+        LoggerUtil.log("Login réussi : " + username);
+        return user;
     }
 }
