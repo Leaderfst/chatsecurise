@@ -61,4 +61,8 @@ public class UserRepository {
     public boolean deactivateUser(int userId) {
         return userDAO.deactivateUser(userId);
     }
+
+    public boolean updateCurrentServer(int userId, Integer serverId) {
+        return userDAO.updateCurrentServer(userId, serverId);
+    }
 }

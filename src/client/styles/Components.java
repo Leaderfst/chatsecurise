@@ -47,12 +47,12 @@ public class Components {
         int   radius    = Theme.BUBBLE_RADIUS;
 
         // Label texte (wrappable via HTML)
-        String html = "<html><div style='width:" + (maxWidth - 40) + "px; "
-                + "font-family:Segoe UI,Arial; font-size:13px;'>"
+        String html = "<html><div style='width:" + (maxWidth - 20) + "px; "
+                + "font-family:Segoe UI,Arial; font-size:12px;'>"
                 + escapeHtml(text) + "</div></html>";
         JLabel label = new JLabel(html);
         label.setForeground(textColor);
-        label.setBorder(new EmptyBorder(9, 14, 9, 14));
+        label.setBorder(new EmptyBorder(4, 8, 4, 8));
 
         JPanel bubble = new JPanel(new BorderLayout()) {
             @Override protected void paintComponent(Graphics g) {
@@ -80,27 +80,52 @@ public class Components {
     // ── Ligne de message (bulle + alignement) ─────────────────────
     public static JPanel messageRow(String text, boolean isSent,
                                     String senderName, int frameWidth) {
-        int maxBubble = (int)(frameWidth * 0.60);
-        if (maxBubble < 180) maxBubble = 180;
+        int maxBubble = (int)(frameWidth * 0.34);
+        if (maxBubble < 110) maxBubble = 110;
 
         JPanel bubble = messageBubble(text, isSent, maxBubble);
+        JLabel senderLabel = new JLabel(senderName == null ? "" : senderName);
+        senderLabel.setFont(Theme.FONT_SMALL);
+        senderLabel.setForeground(Theme.TEXT_SECONDARY);
+
+        JPanel messageStack = new JPanel();
+        messageStack.setLayout(new BoxLayout(messageStack, BoxLayout.Y_AXIS));
+        messageStack.setOpaque(false);
+        messageStack.add(bubble);
+        messageStack.add(Box.createVerticalStrut(2));
+        senderLabel.setAlignmentX(isSent ? Component.RIGHT_ALIGNMENT : Component.LEFT_ALIGNMENT);
+        bubble.setAlignmentX(isSent ? Component.RIGHT_ALIGNMENT : Component.LEFT_ALIGNMENT);
+        messageStack.add(senderLabel);
 
         JPanel row = new JPanel();
         row.setLayout(new BoxLayout(row, BoxLayout.X_AXIS));
         row.setOpaque(false);
-        row.setBorder(new EmptyBorder(3, 12, 3, 12));
+        row.setBorder(new EmptyBorder(2, 12, 5, 12));
 
         if (isSent) {
             row.add(Box.createHorizontalGlue());
-            row.add(bubble);
+            row.add(messageStack);
         } else {
-            JPanel av = roundAvatar(senderName, 32);
+            JPanel av = roundAvatar(senderName, 26);
             row.add(av);
             row.add(Box.createHorizontalStrut(6));
-            row.add(bubble);
+            row.add(messageStack);
             row.add(Box.createHorizontalGlue());
         }
 
+        return row;
+    }
+
+    public static JPanel systemMessageRow(String text) {
+        JLabel label = new JLabel(escapeHtml(text));
+        label.setFont(Theme.FONT_SMALL);
+        label.setForeground(Theme.TEXT_SECONDARY);
+        label.setBorder(new EmptyBorder(4, 10, 4, 10));
+
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+        row.setOpaque(false);
+        row.setBorder(new EmptyBorder(3, 12, 3, 12));
+        row.add(label);
         return row;
     }
 

@@ -27,7 +27,8 @@ public class ClientSocket {
             this.connected = true;
             LoggerUtil.log("Connecté au serveur " + host + ":" + port);
         } catch (Exception e) {
-            LoggerUtil.error("Connexion serveur impossible : " + e.getMessage());
+            LoggerUtil.error("Connexion serveur impossible vers " + host + ":" + port
+                    + " : " + e.getMessage());
         }
     }
 
@@ -39,6 +40,30 @@ public class ClientSocket {
     // Envoyer un message ciblé à un destinataire
     public void sendTo(String to, String from, String content) {
         send("TO:" + to + ":" + from + ":" + content);
+    }
+
+    public void joinServer(int serverId) {
+        send("JOIN_SERVER:" + serverId);
+    }
+
+    public void leaveServer() {
+        send("LEAVE_SERVER");
+    }
+
+    public void sendServerMessage(String content) {
+        send("SERVER_MESSAGE:" + content);
+    }
+
+    public void adminStartServer(int serverId) {
+        send("ADMIN_START:" + serverId);
+    }
+
+    public void adminStopServer(int serverId) {
+        send("ADMIN_STOP:" + serverId);
+    }
+
+    public void adminBroadcast(String content) {
+        send("ADMIN_BROADCAST:" + content);
     }
 
     // Envoi brut
@@ -58,4 +83,12 @@ public class ClientSocket {
 
     public boolean isConnected() { return connected; }
     public Socket  getSocket()   { return socket; }
+
+    public void close() {
+        connected = false;
+        try {
+            if (socket != null) socket.close();
+        } catch (Exception ignored) {
+        }
+    }
 }

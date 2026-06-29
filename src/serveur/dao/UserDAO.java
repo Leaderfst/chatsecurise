@@ -23,16 +23,22 @@ public class UserDAO {
     public boolean saveUser(Utilisateur user) {
         String sql = """
             INSERT INTO UTILISATEUR
-              (username, email, password_hash, public_key_rsa, is_active, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+              (username, email, password_hash, public_key_rsa, role, current_server_id, is_active, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """;
         try (PreparedStatement ps = DatabaseConnection.getConnection().prepareStatement(sql)) {
             ps.setString(1, user.getUsername());
             ps.setString(2, user.getEmail());
             ps.setString(3, user.getPasswordHash());
             ps.setString(4, user.getPublicKeyRsa());
-            ps.setBoolean(5, user.isActive());
-            ps.setTimestamp(6, Timestamp.valueOf(
+            ps.setString(5, user.getRole() != null ? user.getRole() : "USER");
+            if (user.getCurrentServerId() == null) {
+                ps.setNull(6, Types.INTEGER);
+            } else {
+                ps.setInt(6, user.getCurrentServerId());
+            }
+            ps.setBoolean(7, user.isActive());
+            ps.setTimestamp(8, Timestamp.valueOf(
                     user.getCreatedAt() != null ? user.getCreatedAt() : LocalDateTime.now()));
             return ps.executeUpdate() > 0;
         } catch (SQLException e) {
@@ -166,11 +172,31 @@ public class UserDAO {
         return false;
     }
 
+    public boolean updateCurrentServer(int userId, Integer serverId) {
+        String sql = "UPDATE UTILISATEUR SET current_server_id = ? WHERE user_id = ?";
+        try (PreparedStatement ps = DatabaseConnection.getConnection().prepareStatement(sql)) {
+            if (serverId == null) {
+                ps.setNull(1, Types.INTEGER);
+            } else {
+                ps.setInt(1, serverId);
+            }
+            ps.setInt(2, userId);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            LoggerUtil.error("UserDAO.updateCurrentServer : " + e.getMessage());
+        }
+        return false;
+    }
+
     // ─── Mapping ResultSet → Utilisateur ──────────────────────────
     private Utilisateur mapRow(ResultSet rs) throws SQLException {
         Timestamp lastLogin      = rs.getTimestamp("last_login");
         Timestamp lastPwdChange  = rs.getTimestamp("last_password_change");
         Timestamp lockedUntil    = rs.getTimestamp("account_locked_until");
+
+        Integer currentServerId = null;
+        int serverId = rs.getInt("current_server_id");
+        if (!rs.wasNull()) currentServerId = serverId;
 
         return new Utilisateur(
                 rs.getInt("user_id"),
@@ -178,6 +204,8 @@ public class UserDAO {
                 rs.getString("email"),
                 rs.getString("password_hash"),
                 rs.getString("public_key_rsa"),
+                rs.getString("role"),
+                currentServerId,
                 rs.getBoolean("is_active"),
                 rs.getTimestamp("created_at").toLocalDateTime(),
                 lastLogin     != null ? lastLogin.toLocalDateTime()     : null,

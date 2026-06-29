@@ -19,8 +19,12 @@ public class AuthService {
 
     // ─── Inscription ──────────────────────────────────────────────
     public boolean register(String username, String email, String password) {
+        return register(username, email, password, false);
+    }
+
+    public boolean register(String username, String email, String password, boolean admin) {
         try {
-            return serverAuth.register(username, email, password);
+            return serverAuth.register(username, email, password, admin);
         } catch (Exception e) {
             LoggerUtil.error("Erreur inscription : " + e.getMessage());
             return false;

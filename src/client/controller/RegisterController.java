@@ -13,10 +13,14 @@ public class RegisterController {
     private final AuthService authService = new AuthService();
 
     public boolean register(String username, String email, String password) {
+        return register(username, email, password, false);
+    }
+
+    public boolean register(String username, String email, String password, boolean admin) {
 
         LoggerUtil.log("Inscription : " + username + " / " + email);
 
-        boolean result = authService.register(username, email, password);
+        boolean result = authService.register(username, email, password, admin);
 
         if (result) {
             LoggerUtil.log("Inscription réussie : " + username);

@@ -30,6 +30,11 @@ public class AuthService {
     // ─── Inscription ──────────────────────────────────────────────
     public boolean register(String username, String email, String plainPassword)
             throws Exception {
+        return register(username, email, plainPassword, false);
+    }
+
+    public boolean register(String username, String email, String plainPassword, boolean admin)
+            throws Exception {
 
         if (userRepository.exists(username)) {
             LoggerUtil.warn("Inscription échouée : username déjà pris → " + username);
@@ -48,6 +53,7 @@ public class AuthService {
         String passwordHash = PasswordHasher.hash(plainPassword);
 
         Utilisateur user = new Utilisateur(username, email, passwordHash, publicKey);
+        user.setRole(admin ? "ADMIN" : "USER");
         boolean saved = userRepository.save(user);
 
         if (saved) {

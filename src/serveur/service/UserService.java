@@ -37,4 +37,8 @@ public class UserService {
         if (ok) LoggerUtil.log("Compte désactivé : userId=" + userId);
         else    LoggerUtil.error("Échec désactivation : userId=" + userId);
     }
+
+    public boolean updateCurrentServer(int userId, Integer serverId) {
+        return userRepository.updateCurrentServer(userId, serverId);
+    }
 }

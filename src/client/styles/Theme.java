@@ -55,8 +55,8 @@ public class Theme {
 
     // ── Fenêtres ──────────────────────────────────────────────────
     public static final Dimension CHAT_SIZE     = new Dimension(960, 660);
-    public static final Dimension LOGIN_SIZE    = new Dimension(420, 500);
-    public static final Dimension REGISTER_SIZE = new Dimension(420, 560);
+    public static final Dimension LOGIN_SIZE    = new Dimension(420, 600);
+    public static final Dimension REGISTER_SIZE = new Dimension(420, 700);
 
     // ── Méthodes utilitaires ─────────────────────────────────────
 

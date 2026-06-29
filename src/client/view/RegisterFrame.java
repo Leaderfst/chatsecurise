@@ -16,6 +16,7 @@ public class RegisterFrame extends JFrame {
     private JTextField     emailField;
     private JPasswordField passwordField;
     private JPasswordField confirmField;
+    private JCheckBox      adminCheck;
     private JLabel         errorLabel;
 
     private final RegisterController registerController = new RegisterController();
@@ -75,6 +76,11 @@ public class RegisterFrame extends JFrame {
         emailField    = Theme.styledField("ex: alice@email.com");
         passwordField = Theme.styledPasswordField();
         confirmField  = Theme.styledPasswordField();
+        adminCheck    = new JCheckBox("Créer un compte administrateur");
+        adminCheck.setFont(Theme.FONT_SMALL);
+        adminCheck.setForeground(Theme.TEXT_SECONDARY);
+        adminCheck.setBackground(Theme.BG_WHITE);
+        adminCheck.setFocusPainted(false);
 
         Dimension maxW = new Dimension(Integer.MAX_VALUE, 44);
         usernameField.setMaximumSize(maxW);
@@ -104,6 +110,8 @@ public class RegisterFrame extends JFrame {
         card.add(label("Confirmer le mot de passe"));
         card.add(Box.createVerticalStrut(6));
         card.add(confirmField);
+        card.add(Box.createVerticalStrut(10));
+        card.add(adminCheck);
         card.add(Box.createVerticalStrut(8));
         card.add(errorLabel);
         card.add(Box.createVerticalStrut(8));
@@ -150,7 +158,7 @@ public class RegisterFrame extends JFrame {
             return;
         }
 
-        if (registerController.register(username, email, password)) {
+        if (registerController.register(username, email, password, adminCheck.isSelected())) {
             JOptionPane.showMessageDialog(this, "Compte créé ! Vous pouvez vous connecter.");
             new LoginFrame().setVisible(true);
             dispose();

@@ -17,6 +17,8 @@ public class Utilisateur {
     private String email;
     private String passwordHash;
     private String publicKeyRsa;      // Clé publique RSA en Base64
+    private String role;
+    private Integer currentServerId;
     private boolean isActive;
     private LocalDateTime createdAt;
     private LocalDateTime lastLogin;
@@ -31,6 +33,7 @@ public class Utilisateur {
         this.email         = email;
         this.passwordHash  = passwordHash;
         this.publicKeyRsa  = publicKeyRsa;
+        this.role          = "USER";
         this.isActive      = true;
         this.createdAt     = LocalDateTime.now();
         this.failedLoginAttempts = 0;
@@ -42,11 +45,23 @@ public class Utilisateur {
                        String publicKeyRsa, boolean isActive, LocalDateTime createdAt,
                        LocalDateTime lastLogin, LocalDateTime lastPasswordChange,
                        int failedLoginAttempts, LocalDateTime accountLockedUntil) {
+        this(userId, username, email, passwordHash, publicKeyRsa, "USER", null,
+                isActive, createdAt, lastLogin, lastPasswordChange,
+                failedLoginAttempts, accountLockedUntil);
+    }
+
+    public Utilisateur(int userId, String username, String email, String passwordHash,
+                       String publicKeyRsa, String role, Integer currentServerId,
+                       boolean isActive, LocalDateTime createdAt,
+                       LocalDateTime lastLogin, LocalDateTime lastPasswordChange,
+                       int failedLoginAttempts, LocalDateTime accountLockedUntil) {
         this.userId               = userId;
         this.username             = username;
         this.email                = email;
         this.passwordHash         = passwordHash;
         this.publicKeyRsa         = publicKeyRsa;
+        this.role                 = role != null ? role : "USER";
+        this.currentServerId      = currentServerId;
         this.isActive             = isActive;
         this.createdAt            = createdAt;
         this.lastLogin            = lastLogin;
@@ -71,6 +86,13 @@ public class Utilisateur {
 
     public String getPublicKeyRsa()        { return publicKeyRsa; }
     public void   setPublicKeyRsa(String k){ this.publicKeyRsa = k; }
+
+    public String getRole()                { return role; }
+    public void   setRole(String role)     { this.role = role; }
+    public boolean isAdmin()               { return "ADMIN".equalsIgnoreCase(role); }
+
+    public Integer getCurrentServerId()    { return currentServerId; }
+    public void setCurrentServerId(Integer currentServerId) { this.currentServerId = currentServerId; }
 
     public boolean isActive()              { return isActive; }
     public void    setActive(boolean a)    { this.isActive = a; }
@@ -100,6 +122,7 @@ public class Utilisateur {
 
     @Override
     public String toString() {
-        return "Utilisateur{id=" + userId + ", username='" + username + "', email='" + email + "'}";
+        return "Utilisateur{id=" + userId + ", username='" + username + "', email='" + email
+                + "', role='" + role + "'}";
     }
 }

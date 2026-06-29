@@ -1,7 +1,7 @@
 package main;
 
+import serveur.dao.DatabaseConnection;
 import serveur.util.LoggerUtil;
-import serveur.util.Constants;
 
 public class MainServer {
 
@@ -10,7 +10,8 @@ public class MainServer {
         try {
             LoggerUtil.log("Démarrage du serveur...");
 
-            main.ServerSocketHandler server = new ServerSocketHandler(Constants.SERVER_PORT);
+            int port = DatabaseConnection.getIntConfig("server.port", "SERVER_PORT", 5000);
+            main.ServerSocketHandler server = new ServerSocketHandler(port);
 
             server.start();
 
