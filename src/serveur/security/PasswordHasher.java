@@ -1,33 +1,27 @@
 package serveur.security;
 
-import java.security.MessageDigest;
+import at.favre.lib.crypto.bcrypt.BCrypt;
 
+/**
+ * Hashage sécurisé des mots de passe.
+ * CORRECTIONS :
+ *  - SHA-256 simple (vulnérable aux rainbow tables) → BCrypt
+ *  - BCrypt est le standard recommandé, utilisé dans le schéma SQL (commentaire bcrypt)
+ *  - Le coût (cost=12) correspond aux hash de test dans le SQL :
+ *    '$2a$12$R9h/cIPz0gi...' (préfixe $2a$12$)
+ */
 public class PasswordHasher {
 
-    // 🔐 hash SHA-256
+    private static final int BCRYPT_COST = 12;
+
+    // ─── Hasher un mot de passe ───────────────────────────────────
     public static String hash(String password) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-
-            byte[] encoded = digest.digest(password.getBytes());
-
-            StringBuilder sb = new StringBuilder();
-
-            for (byte b : encoded) {
-                String hex = Integer.toHexString(0xff & b);
-                if (hex.length() == 1) sb.append('0');
-                sb.append(hex);
-            }
-
-            return sb.toString();
-
-        } catch (Exception e) {
-            throw new RuntimeException("Erreur hash password", e);
-        }
+        return BCrypt.withDefaults().hashToString(BCRYPT_COST, password.toCharArray());
     }
 
-    // 🔍 vérification
+    // ─── Vérifier un mot de passe contre son hash ─────────────────
     public static boolean verify(String password, String hash) {
-        return hash(password).equals(hash);
+        BCrypt.Result result = BCrypt.verifyer().verify(password.toCharArray(), hash);
+        return result.verified;
     }
 }

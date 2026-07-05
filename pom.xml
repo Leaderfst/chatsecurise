@@ -8,9 +8,8 @@
     <artifactId>chatsecurise</artifactId>
     <version>1.0-SNAPSHOT</version>
     <packaging>jar</packaging>
-
     <name>ChatSecurise</name>
-    <description>Application de chat securisee avec chiffrement AES/RSA</description>
+    <description>Application de chat sécurisée avec chiffrement AES/RSA</description>
 
     <properties>
         <maven.compiler.source>21</maven.compiler.source>
@@ -18,7 +17,6 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
-    <!-- Project uses non-standard source layout (src/ instead of src/main/java/) -->
     <build>
         <sourceDirectory>src</sourceDirectory>
         <plugins>
@@ -28,21 +26,45 @@
                 <version>3.11.0</version>
                 <configuration>
                     <release>21</release>
-                    <!-- Exclude test files from main compilation -->
-                    <excludes>
-                        <exclude>tests/**</exclude>
-                    </excludes>
+                    <!-- CORRECTION : exclude supprimé → tests/ est maintenant compilé -->
                 </configuration>
+            </plugin>
+
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.6.3</version>
             </plugin>
         </plugins>
     </build>
 
     <dependencies>
-        <!-- MySQL Connector for database access -->
+        <!-- PostgreSQL Driver -->
         <dependency>
-            <groupId>mysql</groupId>
-            <artifactId>mysql-connector-java</artifactId>
-            <version>8.0.33</version>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <version>42.7.3</version>
+        </dependency>
+
+        <!-- BCrypt pour hash sécurisé des mots de passe -->
+        <dependency>
+            <groupId>at.favre.lib</groupId>
+            <artifactId>bcrypt</artifactId>
+            <version>0.10.2</version>
+        </dependency>
+
+        <!-- FlatLaf Modern Swing Look & Feel -->
+        <dependency>
+            <groupId>com.formdev</groupId>
+            <artifactId>flatlaf</artifactId>
+            <version>3.5.4</version>
+        </dependency>
+
+        <!-- FlatLaf IntelliJ Theme Variants -->
+        <dependency>
+            <groupId>com.formdev</groupId>
+            <artifactId>flatlaf-intellij-themes</artifactId>
+            <version>3.5.4</version>
         </dependency>
     </dependencies>
 </project>

@@ -1,49 +1,76 @@
 package client.service;
 
 import commun.model.Message;
-import serveur.repository.MessageRepository;
-import client.crypto.AESUtil;
-import client.crypto.SignatureUtil;
+// import serveur.service.MessageService;
+import serveur.util.LoggerUtil;
 
 import javax.crypto.SecretKey;
 import java.security.PrivateKey;
 import java.security.PublicKey;
+import java.util.List;
 
+/**
+ * Service de messagerie côté client.
+ * CORRECTIONS :
+ *  - sender était une String → senderId/receiverId sont des int (FK UTILISATEUR)
+ *  - Délègue au serveur.service.MessageService pour la logique métier
+ *  - AES sans IV → AES-256-CBC avec IV (géré dans serveur.service.MessageService)
+ */
 public class MessageService {
 
-    private MessageRepository messageRepository = new MessageRepository();
-    private SecretKey sessionKey;
+    private final serveur.service.MessageService serverMessageService
+            = new serveur.service.MessageService();
 
-    public MessageService(SecretKey sessionKey) {
+    private final SecretKey sessionKey;
+    private final PrivateKey privateKey;
+
+    public MessageService(SecretKey sessionKey, PrivateKey privateKey) {
         this.sessionKey = sessionKey;
+        this.privateKey = privateKey;
     }
 
-    // 📤 envoyer message sécurisé
-    public Message sendMessage(String sender, String content) throws Exception {
-
-        // 🔐 chiffrement AES
-        String encrypted = AESUtil.encrypt(content, sessionKey);
-
-        Message msg = new Message(sender, encrypted, true);
-
-        messageRepository.save(msg);
-
-        return msg;
+    // ─── Envoyer un message ───────────────────────────────────────
+    public Message sendMessage(int senderId, int receiverId, String content) {
+        try {
+            return serverMessageService.sendMessage(senderId, receiverId,
+                    content, sessionKey, privateKey);
+        } catch (Exception e) {
+            LoggerUtil.error("Erreur envoi message : " + e.getMessage());
+            return null;
+        }
     }
 
-    // 📥 lire message
-    public String readMessage(Message msg) throws Exception {
-        return AESUtil.decrypt(msg.getContent(), sessionKey);
+    // ─── Lire (déchiffrer) un message ────────────────────────────
+    public String readMessage(Message msg) {
+        try {
+            return serverMessageService.readMessage(msg, sessionKey);
+        } catch (Exception e) {
+            LoggerUtil.error("Erreur lecture message : " + e.getMessage());
+            return null;
+        }
     }
 
-    // ✍️ signer message (option sécurité avancée)
-    public byte[] signMessage(String content, PrivateKey key) throws Exception {
-        return SignatureUtil.sign(content, key);
+    // ─── Vérifier la signature d'un message ───────────────────────
+    public boolean verifyMessage(Message msg, PublicKey senderPublicKey) {
+        try {
+            return serverMessageService.verifyMessage(msg, senderPublicKey);
+        } catch (Exception e) {
+            LoggerUtil.error("Erreur vérification signature : " + e.getMessage());
+            return false;
+        }
     }
 
-    // 🔍 vérifier signature
-    public boolean verifyMessage(String content, byte[] signature, PublicKey key)
-            throws Exception {
-        return SignatureUtil.verify(content, signature, key);
+    // ─── Récupérer une conversation ───────────────────────────────
+    public List<Message> getConversation(int userId1, int userId2) {
+        return serverMessageService.getConversation(userId1, userId2);
+    }
+
+    // ─── Messages non lus ────────────────────────────────────────
+    public List<Message> getUnreadMessages(int receiverId) {
+        return serverMessageService.getUnreadMessages(receiverId);
+    }
+
+    public void markAsRead(int messageId) {
+        serverMessageService.markAsRead(messageId);
     }
 }

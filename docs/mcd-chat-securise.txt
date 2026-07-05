@@ -1,0 +1,147 @@
+MODÈLE CONCEPTUEL DE DONNÉES - CHAT SÉCURISÉ (RELAY)
+=====================================================
+Schéma de référence : sql/crebase.sql (PostgreSQL)
+
+
+ENTITÉ: UTILISATEUR
+────────────────────
+Identifiant: user_id (SERIAL, Auto-increment)
+Attributs:
+  - username (VARCHAR(50), UNIQUE, NOT NULL)
+  - email (VARCHAR(100), UNIQUE, NOT NULL)
+  - password_hash (VARCHAR(255), NOT NULL)          [Hash BCrypt, 12 rounds]
+  - public_key_rsa (TEXT, NOT NULL)                 [Clé RSA publique en Base64]
+  - role (VARCHAR(20), NOT NULL, DEFAULT 'USER')    [USER ou ADMIN]
+  - current_server_id (INT, NULLABLE, FK)           → CHAT_SERVER.server_id
+  - profile_picture_path (TEXT, NULLABLE)           [Chemin de la photo de profil]
+  - is_active (BOOLEAN, DEFAULT TRUE)
+  - created_at (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+  - last_login (TIMESTAMP, NULLABLE)
+  - last_password_change (TIMESTAMP, NULLABLE)
+  - failed_login_attempts (INT, DEFAULT 0)
+  - account_locked_until (TIMESTAMP, NULLABLE)
+
+Contraintes:
+  - PK: user_id
+  - UNIQUE: username, email
+  - FK: current_server_id REFERENCES CHAT_SERVER(server_id)
+
+
+ENTITÉ: CHAT_SERVER
+───────────────────
+Identifiant: server_id (SERIAL, Auto-increment)
+Attributs:
+  - name (VARCHAR(80), UNIQUE, NOT NULL)            [Nom du salon]
+  - description (TEXT, NULLABLE)
+  - host (VARCHAR(120), NOT NULL, DEFAULT 'localhost')
+  - port (INT, NOT NULL, DEFAULT 5000)
+  - is_running (BOOLEAN, NOT NULL, DEFAULT TRUE)    [Salon démarré / arrêté]
+  - created_at (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+  - updated_at (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+
+Contraintes:
+  - PK: server_id
+  - UNIQUE: name
+
+
+ENTITÉ: MESSAGE
+───────────────
+Identifiant: message_id (SERIAL, Auto-increment)
+Attributs:
+  - sender_id (INT, NOT NULL, FK)                   → UTILISATEUR.user_id
+  - receiver_id (INT, NOT NULL, FK)                 → UTILISATEUR.user_id
+  - encrypted_content (TEXT, NOT NULL)              [Contenu chiffré AES-256-CBC]
+  - iv (VARCHAR(255), NOT NULL)                     [Vecteur d'initialisation]
+  - signature (VARCHAR(512), NOT NULL)              [Signature RSA SHA-256]
+  - created_at (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+  - is_read (BOOLEAN, DEFAULT FALSE)
+  - deleted_by_sender (BOOLEAN, DEFAULT FALSE)
+  - deleted_by_receiver (BOOLEAN, DEFAULT FALSE)
+
+Contraintes:
+  - PK: message_id
+  - FK: sender_id REFERENCES UTILISATEUR(user_id) ON DELETE CASCADE
+  - FK: receiver_id REFERENCES UTILISATEUR(user_id) ON DELETE CASCADE
+
+
+ENTITÉ: SESSION_KEY
+───────────────────
+Identifiant: key_id (SERIAL, Auto-increment)
+Attributs:
+  - user_id (INT, NOT NULL, FK)                     → UTILISATEUR.user_id
+  - encrypted_aes_key (TEXT, NOT NULL)              [Clé AES chiffrée RSA]
+  - created_at (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+  - expires_at (TIMESTAMP, DEFAULT +1 heure)
+
+Contraintes:
+  - PK: key_id
+  - FK: user_id REFERENCES UTILISATEUR(user_id) ON DELETE CASCADE
+
+
+ENTITÉ ASSOCIATIVE: USER_SERVER_ACCESS
+──────────────────────────────────────
+Identifiant: (user_id, server_id)  [clé composite]
+Attributs:
+  - user_id (INT, NOT NULL, FK)                     → UTILISATEUR.user_id
+  - server_id (INT, NOT NULL, FK)                   → CHAT_SERVER.server_id
+  - granted_at (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+
+Contraintes:
+  - PK: (user_id, server_id)
+  - FK: user_id REFERENCES UTILISATEUR(user_id) ON DELETE CASCADE
+  - FK: server_id REFERENCES CHAT_SERVER(server_id) ON DELETE CASCADE
+
+
+ASSOCIATIONS
+════════════
+
+1. UTILISATEUR ──(ENVOIE)──→ MESSAGE
+   Cardinalité: 1 ... 0,N
+   Implémentation: MESSAGE.sender_id → UTILISATEUR.user_id
+
+2. UTILISATEUR ──(REÇOIT)──→ MESSAGE
+   Cardinalité: 1 ... 0,N
+   Implémentation: MESSAGE.receiver_id → UTILISATEUR.user_id
+
+3. UTILISATEUR ──(POSSÈDE)──→ SESSION_KEY
+   Cardinalité: 1 ... 0,N
+   Implémentation: SESSION_KEY.user_id → UTILISATEUR.user_id
+
+4. UTILISATEUR ──(A ACCÈS)──→ CHAT_SERVER   [via USER_SERVER_ACCESS]
+   Cardinalité: N ... M
+   Description: Un utilisateur a accès à plusieurs salons ; un salon est accessible à plusieurs utilisateurs
+
+5. UTILISATEUR ──(CONNECTÉ À)──→ CHAT_SERVER
+   Cardinalité: 0,N ... 0,1
+   Description: Salon sur lequel l'utilisateur est actuellement connecté (temps réel)
+   Implémentation: UTILISATEUR.current_server_id → CHAT_SERVER.server_id
+
+
+NOTES IMPORTANTES
+═════════════════
+
+1. CHIFFREMENT ET SIGNATURES
+   - encrypted_content : message chiffré avec AES-256-CBC
+   - iv : vecteur d'initialisation (16 octets) stocké en hexadécimal
+   - signature : hash SHA-256 signé avec RSA-2048 (Base64)
+   - Les messages de salon transitent en clair (chiffrement de salon non implémenté)
+
+2. SÉCURITÉ
+   - Les mots de passe sont hachés avec BCrypt (jamais stockés en clair)
+   - La clé publique RSA est stockée en Base64 ; la clé privée n'est JAMAIS en base
+   - Les clés AES de session sont dérivées du mot de passe (PBKDF2) et/ou chiffrées RSA
+   - Verrouillage de compte après échecs de connexion (account_locked_until)
+
+3. RÔLES ET ACCÈS
+   - role = ADMIN : gestion des salons (CRUD, start/stop) et des accès utilisateurs
+   - USER_SERVER_ACCESS matérialise la relation N..M (droit d'accès à un salon)
+   - current_server_id : présence "salon courant" (mise à jour à la connexion/déconnexion)
+
+4. INTÉGRITÉ RÉFÉRENTIELLE
+   - Suppression d'un UTILISATEUR → messages, clés et accès supprimés en cascade
+   - Suppression d'un CHAT_SERVER → accès supprimés en cascade
+
+5. PRÉSENCE TEMPS RÉEL
+   - La présence "en ligne / hors ligne" n'est PAS persistée en base : elle est gérée
+     en mémoire côté serveur (OnlineUsersManager) et diffusée via le message
+     socket ONLINE_USERS à chaque connexion / déconnexion.

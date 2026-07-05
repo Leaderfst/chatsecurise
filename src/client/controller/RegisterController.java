@@ -3,21 +3,29 @@ package client.controller;
 import client.service.AuthService;
 import serveur.util.LoggerUtil;
 
+/**
+ * Contrôleur d'inscription.
+ * CORRECTIONS :
+ *  - Inscription avec username seulement → username + email + password
+ */
 public class RegisterController {
 
-    private AuthService authService = new AuthService();
+    private final AuthService authService = new AuthService();
 
-    // 👤 inscription utilisateur
-    public boolean register(String username, String password) {
+    public boolean register(String username, String email, String password) {
+        return register(username, email, password, false);
+    }
 
-        LoggerUtil.log("Inscription: " + username);
+    public boolean register(String username, String email, String password, boolean admin) {
 
-        boolean result = authService.register(username, password);
+        LoggerUtil.log("Inscription : " + username + " / " + email);
+
+        boolean result = authService.register(username, email, password, admin);
 
         if (result) {
-            LoggerUtil.log("Inscription réussie");
+            LoggerUtil.log("Inscription réussie : " + username);
         } else {
-            LoggerUtil.warn("Utilisateur déjà existant");
+            LoggerUtil.warn("Inscription échouée : utilisateur ou email déjà existant.");
         }
 
         return result;
