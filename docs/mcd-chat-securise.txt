@@ -1,174 +1,147 @@
-MODÈLE CONCEPTUEL DE DONNÉES - CHAT SÉCURISÉ
-=============================================
+MODÈLE CONCEPTUEL DE DONNÉES - CHAT SÉCURISÉ (RELAY)
+=====================================================
+Schéma de référence : sql/crebase.sql (PostgreSQL)
+
 
 ENTITÉ: UTILISATEUR
 ────────────────────
-Identifiant: user_id (INT, Auto-increment)
+Identifiant: user_id (SERIAL, Auto-increment)
 Attributs:
   - username (VARCHAR(50), UNIQUE, NOT NULL)
   - email (VARCHAR(100), UNIQUE, NOT NULL)
-  - password_hash (VARCHAR(255), NOT NULL)
-  - public_key_rsa (LONGTEXT, NOT NULL)        [Clé RSA publique en Base64]
+  - password_hash (VARCHAR(255), NOT NULL)          [Hash BCrypt, 12 rounds]
+  - public_key_rsa (TEXT, NOT NULL)                 [Clé RSA publique en Base64]
+  - role (VARCHAR(20), NOT NULL, DEFAULT 'USER')    [USER ou ADMIN]
+  - current_server_id (INT, NULLABLE, FK)           → CHAT_SERVER.server_id
+  - profile_picture_path (TEXT, NULLABLE)           [Chemin de la photo de profil]
   - is_active (BOOLEAN, DEFAULT TRUE)
   - created_at (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
   - last_login (TIMESTAMP, NULLABLE)
+  - last_password_change (TIMESTAMP, NULLABLE)
+  - failed_login_attempts (INT, DEFAULT 0)
+  - account_locked_until (TIMESTAMP, NULLABLE)
 
 Contraintes:
   - PK: user_id
-  - UNIQUE: username
-  - UNIQUE: email
-  - CHECK: username NOT EMPTY
+  - UNIQUE: username, email
+  - FK: current_server_id REFERENCES CHAT_SERVER(server_id)
+
+
+ENTITÉ: CHAT_SERVER
+───────────────────
+Identifiant: server_id (SERIAL, Auto-increment)
+Attributs:
+  - name (VARCHAR(80), UNIQUE, NOT NULL)            [Nom du salon]
+  - description (TEXT, NULLABLE)
+  - host (VARCHAR(120), NOT NULL, DEFAULT 'localhost')
+  - port (INT, NOT NULL, DEFAULT 5000)
+  - is_running (BOOLEAN, NOT NULL, DEFAULT TRUE)    [Salon démarré / arrêté]
+  - created_at (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+  - updated_at (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+
+Contraintes:
+  - PK: server_id
+  - UNIQUE: name
 
 
 ENTITÉ: MESSAGE
 ───────────────
-Identifiant: message_id (INT, Auto-increment)
+Identifiant: message_id (SERIAL, Auto-increment)
 Attributs:
-  - sender_id (INT, NOT NULL, FK)             → UTILISATEUR.user_id
-  - receiver_id (INT, NOT NULL, FK)           → UTILISATEUR.user_id
-  - encrypted_content (LONGTEXT, NOT NULL)    [Contenu chiffré AES-256-CBC]
-  - iv (VARCHAR(255), NOT NULL)               [Vecteur d'initialisation]
-  - signature (VARCHAR(512), NOT NULL)        [Signature RSA SHA-256]
+  - sender_id (INT, NOT NULL, FK)                   → UTILISATEUR.user_id
+  - receiver_id (INT, NOT NULL, FK)                 → UTILISATEUR.user_id
+  - encrypted_content (TEXT, NOT NULL)              [Contenu chiffré AES-256-CBC]
+  - iv (VARCHAR(255), NOT NULL)                     [Vecteur d'initialisation]
+  - signature (VARCHAR(512), NOT NULL)              [Signature RSA SHA-256]
   - created_at (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
   - is_read (BOOLEAN, DEFAULT FALSE)
+  - deleted_by_sender (BOOLEAN, DEFAULT FALSE)
+  - deleted_by_receiver (BOOLEAN, DEFAULT FALSE)
 
 Contraintes:
   - PK: message_id
   - FK: sender_id REFERENCES UTILISATEUR(user_id) ON DELETE CASCADE
   - FK: receiver_id REFERENCES UTILISATEUR(user_id) ON DELETE CASCADE
-  - CHECK: sender_id ≠ receiver_id
 
 
 ENTITÉ: SESSION_KEY
 ───────────────────
-Identifiant: key_id (INT, Auto-increment)
+Identifiant: key_id (SERIAL, Auto-increment)
 Attributs:
-  - user_id (INT, NOT NULL, FK)               → UTILISATEUR.user_id
-  - encrypted_aes_key (LONGTEXT, NOT NULL)    [Clé AES chiffr. RSA]
+  - user_id (INT, NOT NULL, FK)                     → UTILISATEUR.user_id
+  - encrypted_aes_key (TEXT, NOT NULL)              [Clé AES chiffrée RSA]
   - created_at (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
-  - expires_at (TIMESTAMP, NULLABLE)
+  - expires_at (TIMESTAMP, DEFAULT +1 heure)
 
 Contraintes:
   - PK: key_id
   - FK: user_id REFERENCES UTILISATEUR(user_id) ON DELETE CASCADE
 
 
+ENTITÉ ASSOCIATIVE: USER_SERVER_ACCESS
+──────────────────────────────────────
+Identifiant: (user_id, server_id)  [clé composite]
+Attributs:
+  - user_id (INT, NOT NULL, FK)                     → UTILISATEUR.user_id
+  - server_id (INT, NOT NULL, FK)                   → CHAT_SERVER.server_id
+  - granted_at (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+
+Contraintes:
+  - PK: (user_id, server_id)
+  - FK: user_id REFERENCES UTILISATEUR(user_id) ON DELETE CASCADE
+  - FK: server_id REFERENCES CHAT_SERVER(server_id) ON DELETE CASCADE
+
+
 ASSOCIATIONS
 ════════════
 
-1. UTILISATEUR ──(ENVOIE)─→ MESSAGE
-   Cardinalité: 1 ... N
-   Description: Un utilisateur envoie zéro ou plusieurs messages
+1. UTILISATEUR ──(ENVOIE)──→ MESSAGE
+   Cardinalité: 1 ... 0,N
    Implémentation: MESSAGE.sender_id → UTILISATEUR.user_id
 
-2. UTILISATEUR ──(REÇOIT)─→ MESSAGE
-   Cardinalité: 1 ... N
-   Description: Un utilisateur reçoit zéro ou plusieurs messages
+2. UTILISATEUR ──(REÇOIT)──→ MESSAGE
+   Cardinalité: 1 ... 0,N
    Implémentation: MESSAGE.receiver_id → UTILISATEUR.user_id
 
-3. UTILISATEUR ──(POSSÈDE)─→ SESSION_KEY
-   Cardinalité: 1 ... N
-   Description: Un utilisateur possède zéro ou plusieurs clés de session
+3. UTILISATEUR ──(POSSÈDE)──→ SESSION_KEY
+   Cardinalité: 1 ... 0,N
    Implémentation: SESSION_KEY.user_id → UTILISATEUR.user_id
+
+4. UTILISATEUR ──(A ACCÈS)──→ CHAT_SERVER   [via USER_SERVER_ACCESS]
+   Cardinalité: N ... M
+   Description: Un utilisateur a accès à plusieurs salons ; un salon est accessible à plusieurs utilisateurs
+
+5. UTILISATEUR ──(CONNECTÉ À)──→ CHAT_SERVER
+   Cardinalité: 0,N ... 0,1
+   Description: Salon sur lequel l'utilisateur est actuellement connecté (temps réel)
+   Implémentation: UTILISATEUR.current_server_id → CHAT_SERVER.server_id
 
 
 NOTES IMPORTANTES
 ═════════════════
 
 1. CHIFFREMENT ET SIGNATURES
-   - encrypted_content: Message chiffré avec AES-256-CBC
-   - iv: Vecteur d'initialisation (16 bytes) stocké en hexadécimal
-   - signature: Hash SHA-256 signé avec RSA 2048 (Base64)
+   - encrypted_content : message chiffré avec AES-256-CBC
+   - iv : vecteur d'initialisation (16 octets) stocké en hexadécimal
+   - signature : hash SHA-256 signé avec RSA-2048 (Base64)
+   - Les messages de salon transitent en clair (chiffrement de salon non implémenté)
 
 2. SÉCURITÉ
-   - Les mots de passe sont hachés avec bcrypt (NOT stored in plain)
-   - La clé publique RSA est stockée en Base64
-   - Les clés privées RSA NE sont JAMAIS stockées en BDD
-   - Les clés AES sont chiffrées avec RSA avant stockage
+   - Les mots de passe sont hachés avec BCrypt (jamais stockés en clair)
+   - La clé publique RSA est stockée en Base64 ; la clé privée n'est JAMAIS en base
+   - Les clés AES de session sont dérivées du mot de passe (PBKDF2) et/ou chiffrées RSA
+   - Verrouillage de compte après échecs de connexion (account_locked_until)
 
-3. CONTRAINTES D'INTÉGRITÉ
-   - Un message ne peut pas être envoyé et reçu par le même user
-   - Un receiver_id supprimé → messages supprimés en cascade
-   - Un sender_id supprimé → messages supprimés en cascade
+3. RÔLES ET ACCÈS
+   - role = ADMIN : gestion des salons (CRUD, start/stop) et des accès utilisateurs
+   - USER_SERVER_ACCESS matérialise la relation N..M (droit d'accès à un salon)
+   - current_server_id : présence "salon courant" (mise à jour à la connexion/déconnexion)
 
-4. PERFORMANCE
-   - Index sur sender_id et receiver_id (recherche rapide)
-   - Index sur user_id (recherche utilisateur)
-   - Index sur created_at (tri chronologique)
+4. INTÉGRITÉ RÉFÉRENTIELLE
+   - Suppression d'un UTILISATEUR → messages, clés et accès supprimés en cascade
+   - Suppression d'un CHAT_SERVER → accès supprimés en cascade
 
-5. RÈGLES MÉTIER
-   - Un utilisateur peut avoir plusieurs clés de session
-   - Une session_key expire après un certain temps
-   - Un message est marqué is_read quand le receiver l'ouvre
-
-
-DICTIONNAIRE DES DONNÉES
-════════════════════════
-
-user_id
-  Type: INT AUTO_INCREMENT
-  Domaine: [1, 2^31-1]
-  Signification: Identifiant unique de l'utilisateur
-  Exemple: 1, 2, 3...
-
-username
-  Type: VARCHAR(50)
-  Domaine: Caractères alphanumériques + tirets/points
-  Signification: Pseudo unique de l'utilisateur
-  Exemple: "ali_2023", "marie.dupont"
-  Contraintes: UNIQUE, NOT NULL, MIN 3 chars
-
-email
-  Type: VARCHAR(100)
-  Domaine: Format email valide
-  Signification: Email unique de l'utilisateur
-  Exemple: "user@example.com"
-  Contraintes: UNIQUE, NOT NULL, FORMAT EMAIL
-
-password_hash
-  Type: VARCHAR(255)
-  Domaine: Chaîne de 60 caractères (bcrypt)
-  Signification: Hash sécurisé du mot de passe
-  Exemple: "$2a$12$R9h/cIPz0gi.URNN3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUga"
-  Note: Jamais stocké en clair
-
-public_key_rsa
-  Type: LONGTEXT
-  Domaine: Clé RSA 2048 en Base64
-  Signification: Clé publique RSA de l'utilisateur
-  Exemple: "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A..."
-  Taille: ~400-500 caractères
-
-message_id
-  Type: INT AUTO_INCREMENT
-  Domaine: [1, 2^31-1]
-  Signification: Identifiant unique du message
-  Exemple: 1, 2, 3...
-
-encrypted_content
-  Type: LONGTEXT
-  Domaine: Texte chiffré AES-256-CBC en Base64
-  Signification: Contenu du message chiffré
-  Exemple: "U2FsdGVkX1+w8dKZ3..."
-  Taille: Variable selon taille message original
-
-iv
-  Type: VARCHAR(255)
-  Domaine: Hexadécimal (32 caractères = 16 bytes)
-  Signification: Vecteur d'initialisation du chiffrement AES
-  Exemple: "a1b2c3d4e5f6..."
-  Note: Généré aléatoirement par AES
-
-signature
-  Type: VARCHAR(512)
-  Domaine: Signature RSA SHA-256 en Base64
-  Signification: Signature numérique du message (preuve d'authenticité)
-  Exemple: "xL3d5K+qR2..."
-  Taille: ~344 caractères (RSA 2048)
-
-is_read
-  Type: BOOLEAN
-  Domaine: {0, 1} ou {FALSE, TRUE}
-  Signification: Indique si le message a été lu
-  Exemple: FALSE (non lu), TRUE (lu)
-  Défaut: FALSE
+5. PRÉSENCE TEMPS RÉEL
+   - La présence "en ligne / hors ligne" n'est PAS persistée en base : elle est gérée
+     en mémoire côté serveur (OnlineUsersManager) et diffusée via le message
+     socket ONLINE_USERS à chaque connexion / déconnexion.

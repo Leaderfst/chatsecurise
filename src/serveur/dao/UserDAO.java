@@ -188,6 +188,47 @@ public class UserDAO {
         return false;
     }
 
+    public boolean updateProfile(int userId, String username, String profilePicturePath) {
+        String sql = "UPDATE UTILISATEUR SET username = ?, profile_picture_path = ? WHERE user_id = ?";
+        try (PreparedStatement ps = DatabaseConnection.getConnection().prepareStatement(sql)) {
+            ps.setString(1, username);
+            if (profilePicturePath == null || profilePicturePath.isBlank()) {
+                ps.setNull(2, Types.VARCHAR);
+            } else {
+                ps.setString(2, profilePicturePath);
+            }
+            ps.setInt(3, userId);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            LoggerUtil.error("UserDAO.updateProfile : " + e.getMessage());
+        }
+        return false;
+    }
+
+    public boolean updatePublicKey(int userId, String publicKeyBase64) {
+        String sql = "UPDATE UTILISATEUR SET public_key_rsa = ? WHERE user_id = ?";
+        try (PreparedStatement ps = DatabaseConnection.getConnection().prepareStatement(sql)) {
+            ps.setString(1, publicKeyBase64);
+            ps.setInt(2, userId);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            LoggerUtil.error("UserDAO.updatePublicKey : " + e.getMessage());
+        }
+        return false;
+    }
+
+    public boolean isUsernameAvailable(String username, int currentUserId) {
+        String sql = "SELECT 1 FROM UTILISATEUR WHERE username = ? AND user_id <> ?";
+        try (PreparedStatement ps = DatabaseConnection.getConnection().prepareStatement(sql)) {
+            ps.setString(1, username);
+            ps.setInt(2, currentUserId);
+            return !ps.executeQuery().next();
+        } catch (SQLException e) {
+            LoggerUtil.error("UserDAO.isUsernameAvailable : " + e.getMessage());
+        }
+        return false;
+    }
+
     // ─── Mapping ResultSet → Utilisateur ──────────────────────────
     private Utilisateur mapRow(ResultSet rs) throws SQLException {
         Timestamp lastLogin      = rs.getTimestamp("last_login");
@@ -206,6 +247,7 @@ public class UserDAO {
                 rs.getString("public_key_rsa"),
                 rs.getString("role"),
                 currentServerId,
+                getNullableString(rs, "profile_picture_path"),
                 rs.getBoolean("is_active"),
                 rs.getTimestamp("created_at").toLocalDateTime(),
                 lastLogin     != null ? lastLogin.toLocalDateTime()     : null,
@@ -213,5 +255,13 @@ public class UserDAO {
                 rs.getInt("failed_login_attempts"),
                 lockedUntil   != null ? lockedUntil.toLocalDateTime()   : null
         );
+    }
+
+    private String getNullableString(ResultSet rs, String column) {
+        try {
+            return rs.getString(column);
+        } catch (SQLException e) {
+            return null;
+        }
     }
 }

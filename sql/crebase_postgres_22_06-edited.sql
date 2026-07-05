@@ -9,6 +9,7 @@
 -- ============================================================
 DROP TABLE IF EXISTS MESSAGE CASCADE;
 DROP TABLE IF EXISTS SESSION_KEY CASCADE;
+DROP TABLE IF EXISTS USER_SERVER_ACCESS CASCADE;
 DROP TABLE IF EXISTS UTILISATEUR CASCADE;
 
 -- ============================================================
@@ -44,6 +45,7 @@ CREATE TABLE IF NOT EXISTS UTILISATEUR (
     public_key_rsa TEXT NOT NULL,
     role VARCHAR(20) NOT NULL DEFAULT 'USER',
     current_server_id INT,
+    profile_picture_path TEXT,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_login TIMESTAMP,
@@ -69,6 +71,7 @@ CREATE TABLE IF NOT EXISTS CHAT_SERVER (
 
 ALTER TABLE UTILISATEUR ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'USER';
 ALTER TABLE UTILISATEUR ADD COLUMN IF NOT EXISTS current_server_id INT;
+ALTER TABLE UTILISATEUR ADD COLUMN IF NOT EXISTS profile_picture_path TEXT;
 
 DO $$
 BEGIN
@@ -112,11 +115,20 @@ CREATE TABLE IF NOT EXISTS SESSION_KEY (
     expires_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP + INTERVAL '1 hour'
     );
 
+CREATE TABLE IF NOT EXISTS USER_SERVER_ACCESS (
+                                                  user_id INT NOT NULL REFERENCES UTILISATEUR(user_id) ON DELETE CASCADE,
+    server_id INT NOT NULL REFERENCES CHAT_SERVER(server_id) ON DELETE CASCADE,
+    granted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, server_id)
+    );
+
 CREATE INDEX IF NOT EXISTS idx_utilisateur_username ON UTILISATEUR(username);
 CREATE INDEX IF NOT EXISTS idx_utilisateur_email ON UTILISATEUR(email);
 CREATE INDEX IF NOT EXISTS idx_utilisateur_role ON UTILISATEUR(role);
 CREATE INDEX IF NOT EXISTS idx_utilisateur_current_server ON UTILISATEUR(current_server_id);
 CREATE INDEX IF NOT EXISTS idx_chat_server_running ON CHAT_SERVER(is_running);
+CREATE INDEX IF NOT EXISTS idx_user_server_access_user ON USER_SERVER_ACCESS(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_server_access_server ON USER_SERVER_ACCESS(server_id);
 CREATE INDEX IF NOT EXISTS idx_message_sender ON MESSAGE(sender_id);
 CREATE INDEX IF NOT EXISTS idx_message_receiver ON MESSAGE(receiver_id);
 CREATE INDEX IF NOT EXISTS idx_message_created ON MESSAGE(created_at DESC);

@@ -1,0 +1,5 @@
+Dockerfile
+*.sql
+src/main/resources/
+.env
+db.properties

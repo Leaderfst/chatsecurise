@@ -65,4 +65,16 @@ public class UserRepository {
     public boolean updateCurrentServer(int userId, Integer serverId) {
         return userDAO.updateCurrentServer(userId, serverId);
     }
+
+    public boolean updateProfile(int userId, String username, String profilePicturePath) {
+        return userDAO.updateProfile(userId, username, profilePicturePath);
+    }
+
+    public boolean isUsernameAvailable(String username, int currentUserId) {
+        return userDAO.isUsernameAvailable(username, currentUserId);
+    }
+
+    public boolean updatePublicKey(int userId, String publicKeyBase64) {
+        return userDAO.updatePublicKey(userId, publicKeyBase64);
+    }
 }

@@ -28,6 +28,10 @@ public class OnlineUsersManager {
         return online.containsKey(username);
     }
 
+    public static ClientHandler getHandler(String username) {
+        return online.get(username);
+    }
+
     public static void send(String username, String message) {
         ClientHandler handler = online.get(username);
         if (handler != null) {
@@ -59,6 +63,16 @@ public class OnlineUsersManager {
 
     public static void broadcastAll(String message) {
         broadcast(handler -> true, message);
+    }
+
+    /** Ensemble des utilisateurs actuellement connectes (temps reel). */
+    public static java.util.Set<String> getOnlineUsernames() {
+        return new java.util.HashSet<>(online.keySet());
+    }
+
+    /** Notifie tous les clients de la liste des utilisateurs en ligne. */
+    public static void broadcastPresence() {
+        broadcastAll("ONLINE_USERS:" + String.join(",", online.keySet()));
     }
 
     public static void notifyServerStopped(int serverId) {

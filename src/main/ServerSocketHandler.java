@@ -4,6 +4,7 @@ import serveur.server.ClientHandler;
 import serveur.util.LoggerUtil;
 
 import java.io.*;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.List;
@@ -15,8 +16,21 @@ public class ServerSocketHandler {
     private final List<ClientHandler> clients = new CopyOnWriteArrayList<>();
 
     public ServerSocketHandler(int port) throws Exception {
-        this.serverSocket = new ServerSocket(port);
-        LoggerUtil.log("Serveur lancé sur le port " + port);
+        try {
+            this.serverSocket = new ServerSocket(port);
+            LoggerUtil.log("Serveur lancé sur le port " + port);
+        } catch (Exception e) {
+            System.out.println(e);
+        }
+    }
+
+    public ServerSocketHandler(int port, String address) throws Exception {
+        try {
+            this.serverSocket = new ServerSocket(port, 50, InetAddress.getByName(address));
+            LoggerUtil.log("Serveur lancé sur le port " + port);
+        } catch (Exception e) {
+            System.out.println(e);
+        }
     }
 
     public void start() {

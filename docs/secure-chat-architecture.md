@@ -1,417 +1,172 @@
-# Architecture Chat Sécurisé Multi-utilisateurs
+# Architecture — Chat Sécurisé (Relay)
 
-## 📁 Structure du Projet
+Document d'architecture **de l'implémentation réelle** (Swing + FlatLaf, PostgreSQL,
+sockets TCP). Pour le flux cryptographique détaillé, le protocole réseau et le MCD,
+voir le [`README.md`](../README.md) et [`docs/mcd-chat-securise.txt`](mcd-chat-securise.txt).
+
+---
+
+## 1. Vue d'ensemble
+
+- **Client lourd Swing** stylé avec **FlatLaf** (thème sombre, accent configurable) — pas de JavaFX.
+- **Serveur TCP multithread** : un thread par client connecté.
+- **PostgreSQL** pour la persistance (comptes, salons, accès, messages hors-ligne, clés).
+- **Chiffrement hybride** des messages privés : AES-256-CBC pour le contenu, RSA-2048 (OAEP)
+  pour l'échange de la clé AES ; mots de passe hachés en **BCrypt**.
+- Deux points d'entrée : `main.MainServer` et `main.MainClient`.
 
 ```
-SecureChat/
-├── src/main/java/
-│   ├── models/
-│   │   ├── User.java           # Modèle utilisateur
-│   │   ├── Message.java        # Modèle message
-│   │   └── Conversation.java   # Modèle conversation
-│   │
-│   ├── database/
-│   │   ├── DatabaseManager.java    # Connexion + CRUD
-│   │   ├── UserDAO.java            # Opérations utilisateurs
-│   │   └── MessageDAO.java         # Opérations messages
-│   │
-│   ├── crypto/
-│   │   ├── CryptoManager.java      # Gestion chiffrement AES/RSA
-│   │   └── KeyManager.java         # Gestion des clés
-│   │
-│   ├── network/
-│   │   ├── Server.java             # Serveur multi-client
-│   │   ├── ClientHandler.java      # Gestion client connecté
-│   │   ├── Client.java             # Client TCP
-│   │   └── Protocol.java           # Protocole d'échange
-│   │
-│   ├── service/
-│   │   ├── UserService.java        # Logique métier utilisateurs
-│   │   ├── MessageService.java     # Logique métier messages
-│   │   └── AuthService.java        # Authentification
-│   │
-│   ├── ui/
-│   │   ├── Main.java               # Point d'entrée JavaFX
-│   │   ├── LoginWindow.java        # Fenêtre connexion/inscription
-│   │   ├── ChatWindow.java         # Fenêtre principale chat
-│   │   ├── UserListPanel.java      # Liste des utilisateurs
-│   │   └── MessagePanel.java       # Zone messages
-│   │
-│   └── utils/
-│       ├── Logger.java             # Logs
-│       └── Constants.java          # Constantes
+┌──────────────┐      socket TCP       ┌──────────────────┐        JDBC        ┌────────────┐
+│  MainClient  │  (lignes de texte)    │    MainServer     │                    │ PostgreSQL │
+│  Swing UI    │◄─────────────────────►│ ServerSocketHandler│◄──────────────────►│ secure_chat│
+│  ClientSocket│                       │  + ClientHandler   │                    │            │
+└──────────────┘                       └──────────────────┘                    └────────────┘
+        ▲                                      │
+        │ plusieurs clients                    │ OnlineUsersManager (présence, historique salons — en mémoire)
+        └──────────────────────────────────────┘
+```
+
+---
+
+## 2. Structure réelle du projet
+
+```
+src/
+├── main/                         # Points d'entrée
+│   ├── MainClient.java           # Lance le thème + LoginFrame
+│   ├── MainServer.java           # Lance ServerSocketHandler
+│   └── ServerSocketHandler.java  # Accepte les connexions, 1 thread/client
 │
-├── src/main/resources/
-│   ├── database/
-│   │   └── schema.sql              # Schéma BDD
-│   ├── styles/
-│   │   └── styles.css              # CSS JavaFX
-│   └── config/
-│       └── app.properties          # Config app
+├── client/                       # Application cliente (Swing)
+│   ├── view/                     # Fenêtres
+│   │   ├── LoginFrame.java  RegisterFrame.java
+│   │   ├── ChatFrame.java        # Fenêtre principale (rail / sidebar / chat / membres)
+│   │   └── ProfileFrame.java  ContactFrame.java
+│   ├── controller/               # Contrôleurs (login, register, profil, chat)
+│   ├── network/                  # ClientSocket, Receiver, Sender
+│   ├── crypto/                   # AESUtil, RSAUtil, SignatureUtil, KeyGeneratorUtil
+│   ├── service/                  # AuthService, UserService, MessageService (côté client)
+│   ├── styles/                   # Theme.java (palette, icône), Components.java (avatars, messages)
+│   └── util/                     # Session (singleton), Constants, Validator
 │
-└── pom.xml ou build.gradle         # Dépendances
+├── commun/                       # Partagé client ⇄ serveur
+│   ├── model/                    # Utilisateur, ChatServerInfo, Message, Profil, Notification
+│   ├── dto/                      # Login/Register/Message Request & Response
+│   ├── protocol/                 # CommandType, RequestType, ResponseType
+│   └── exception/                # Authentication/Crypto/Database Exception
+│
+├── serveur/                      # Application serveur
+│   ├── server/                   # ClientHandler (1/client), OnlineUsersManager (présence + historique)
+│   ├── service/                  # UserService, ChatServerService, MessageService, CryptoService, AuthService
+│   ├── repository/               # UserRepository, ChatServerRepository, MessageRepository
+│   ├── dao/                      # DatabaseConnection, UserDAO, ChatServerDAO, MessageDAO, SessionKeyDAO
+│   ├── security/                 # RSAKeyManager, AESManager, SessionKeyDeriver, PasswordHasher
+│   └── util/                     # LoggerUtil, Constants
+│
+├── resources/
+│   └── database.properties       # DB, hôte/port serveur, accent UI
+└── tests/                        # AuthTest, CryptoTest, DatabaseTest, MessageTest
 ```
+
+> `serveur.security` et `serveur.*` sont réutilisés côté client (mêmes classes de crypto/clés
+> partagées via le classpath) : le client dérive sa clé de session et manipule les clés RSA
+> avec ces classes.
 
 ---
 
-## 🔧 **Dépendances nécessaires**
+## 3. Architecture en couches
 
-```xml
-<!-- JDBC -->
-<dependency>
-    <groupId>mysql</groupId>
-    <artifactId>mysql-connector-java</artifactId>
-    <version>8.0.33</version>
-</dependency>
-
-<!-- JavaFX -->
-<dependency>
-    <groupId>org.openjfx</groupId>
-    <artifactId>javafx-controls</artifactId>
-    <version>20.0.1</version>
-</dependency>
-
-<!-- Logging -->
-<dependency>
-    <groupId>org.slf4j</groupId>
-    <artifactId>slf4j-api</artifactId>
-    <version>2.0.0</version>
-</dependency>
 ```
+CLIENT                                   SERVEUR
+────────────────────────────            ────────────────────────────
+view/ (Swing)                            server/ ServerSocketHandler
+   │  actions UI                            │  accept() → thread
+controller/                                 ▼
+   │                                     server/ ClientHandler
+network/ ClientSocket ─── socket TCP ───►   │  parse ligne protocole
+   │  REGISTER/TO/JOIN…                      ▼
+crypto/ AESUtil,RSAUtil                  service/ UserService, ChatServerService…
+   │                                        │
+util/ Session (clés en mémoire)          repository/ … → dao/ (JDBC) → PostgreSQL
+                                            │
+                                         server/ OnlineUsersManager (présence, historique salon)
+```
+
+- **view → controller → service** : les fenêtres délèguent aux contrôleurs, qui appellent
+  les services (auth, utilisateurs, messages).
+- **network** : `ClientSocket` envoie/reçoit des lignes de texte ; un thread récepteur pousse
+  les lignes entrantes vers `ChatFrame.handleServerLine(...)`.
+- **serveur** : `ClientHandler` interprète chaque ligne, appelle les **services**, qui passent
+  par **repository → dao** pour PostgreSQL. `OnlineUsersManager` garde l'état volatil
+  (clients connectés, historique des salons) **en mémoire**.
 
 ---
 
-## 💾 **Schéma Base de Données**
+## 4. Modèle réseau
 
-```sql
--- Table Utilisateurs
-CREATE TABLE users (
-    user_id INT PRIMARY KEY AUTO_INCREMENT,
-    username VARCHAR(50) UNIQUE NOT NULL,
-    email VARCHAR(100) UNIQUE NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,  -- Hash bcrypt
-    public_key LONGTEXT NOT NULL,         -- Clé publique RSA (Base64)
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    is_active BOOLEAN DEFAULT TRUE
-);
+- `ServerSocketHandler.start()` boucle sur `accept()` et lance un `ClientHandler` (thread) par client.
+- `ClientHandler` lit le socket ligne par ligne et dispatche selon le préfixe de commande.
+- `OnlineUsersManager` (statique, `ConcurrentHashMap`) mappe *username → ClientHandler* et permet :
+  diffusion ciblée (`send`), diffusion salon (`broadcastToServer`), diffusion globale
+  (`broadcastAll`), **présence** (`broadcastPresence` → message `ONLINE_USERS:`), et l'historique
+  mémoire des messages de salon.
 
--- Table Messages
-CREATE TABLE messages (
-    message_id INT PRIMARY KEY AUTO_INCREMENT,
-    sender_id INT NOT NULL,
-    receiver_id INT NOT NULL,
-    encrypted_content LONGTEXT NOT NULL,  -- Message chiffré AES
-    iv VARCHAR(255) NOT NULL,              -- IV pour CBC
-    signature VARCHAR(255) NOT NULL,       -- Signature RSA du sender
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    is_read BOOLEAN DEFAULT FALSE,
-    FOREIGN KEY (sender_id) REFERENCES users(user_id),
-    FOREIGN KEY (receiver_id) REFERENCES users(user_id)
-);
-
--- Table Clés de Session
-CREATE TABLE session_keys (
-    key_id INT PRIMARY KEY AUTO_INCREMENT,
-    user_id INT NOT NULL,
-    encrypted_aes_key LONGTEXT NOT NULL,  -- Clé AES chiffrer avec RSA
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    expires_at TIMESTAMP,
-    FOREIGN KEY (user_id) REFERENCES users(user_id)
-);
-
--- Index pour performance
-CREATE INDEX idx_sender ON messages(sender_id);
-CREATE INDEX idx_receiver ON messages(receiver_id);
-CREATE INDEX idx_username ON users(username);
-```
+Le protocole (lignes de texte, une commande par ligne) est décrit en détail dans le
+[`README.md`](../README.md#protocole-réseau-socket-tcp) : `REGISTER`, `JOIN_SERVER`,
+`SERVER_MESSAGE`, `TO:` (privé), `ADMIN_*` côté client ; `OK`, `ONLINE_USERS`, `JOINED`,
+`FROM`, `FROM_SERVER`, `PRIVATE_SENT`, `SERVER_BADGE`, `ERROR`… côté serveur.
 
 ---
 
-## 🔐 **Protocole de Chiffrement Hybride**
+## 5. Cryptographie
 
-### **Phase 1 : Échange de clés (Handshake)**
-```
-1. Client A → Serveur : Demande clé publique RSA de B
-2. Serveur → Client A : Clé publique RSA de B
-3. Client A génère clé AES 256-bit
-4. Client A chiffre AES avec RSA public de B
-5. Client A → Serveur : AES_chiffré_RSA_B
-```
+| Couche | Classes | Rôle |
+|---|---|---|
+| Client | `client.crypto.AESUtil` | AES-256-CBC (chiffrement du message + IV) |
+| Client | `client.crypto.RSAUtil` / `serveur.security.RSAKeyManager` | RSA-2048 OAEP (chiffrement de la clé AES) |
+| Client | `client.crypto.SignatureUtil` | Signature RSA SHA-256 |
+| Partagé | `serveur.security.SessionKeyDeriver` | Dérivation PBKDF2 de la clé de session (déterministe) |
+| Serveur | `serveur.security.PasswordHasher` | BCrypt (12 rounds) |
+| Session | `client.util.Session` | Détient en mémoire la clé AES de session et la clé privée RSA |
 
-### **Phase 2 : Échange de messages**
-```
-1. Client A : Message → Hash SHA-256
-2. Client A : Hash signé avec clé privée RSA
-3. Client A : Message + IV → Chiffré avec AES (CBC)
-4. Client A → Serveur : {Message_chiffré_AES, Signature_RSA, IV}
-5. Serveur → Client B : {Message_chiffré_AES, Signature_RSA, IV}
-6. Client B : Déchiffre message avec AES
-7. Client B : Vérifie signature avec clé publique de A
-```
+**Principe** — À la connexion, une clé AES est dérivée du mot de passe (PBKDF2) et une paire RSA
+est disponible ; la clé **publique** est persistée en base, la clé **privée** reste en mémoire.
+Pour un message privé : le contenu est chiffré en AES, la clé AES est chiffrée avec la clé
+publique RSA du destinataire, et le payload `cléAESchiffrée|IV|ciphertext` transite via `TO:`.
+Le détail pas-à-pas figure dans le [`README.md`](../README.md#flux-cryptographique).
 
 ---
 
-## 🏛️ **Architecture Réseau**
+## 6. Composants principaux
 
-```
-┌─────────────┐         ┌─────────────┐
-│  Client A   │         │  Client B   │
-│  (JavaFX)   │         │  (JavaFX)   │
-└──────┬──────┘         └──────┬──────┘
-       │                       │
-       └───────────┬───────────┘
-                   │
-            ┌──────▼──────┐
-            │   Serveur   │
-            │ (Multi-port)│
-            └──────┬──────┘
-                   │
-            ┌──────▼──────────┐
-            │  PostgreSQL/    │
-            │  MySQL (BDD)    │
-            └─────────────────┘
-```
+| Composant | Fichier | Responsabilité |
+|---|---|---|
+| Point d'entrée serveur | `main/MainServer.java` | Lit la config, démarre `ServerSocketHandler` |
+| Boucle d'acceptation | `main/ServerSocketHandler.java` | `accept()` + un thread `ClientHandler` par client |
+| Session client (serveur) | `serveur/server/ClientHandler.java` | Interprète le protocole, appelle les services |
+| Présence / temps réel | `serveur/server/OnlineUsersManager.java` | Clients en ligne, diffusion, historique salon |
+| Accès DB | `serveur/dao/DatabaseConnection.java` | Connexion JDBC + lecture de `database.properties` |
+| Point d'entrée client | `main/MainClient.java` | Installe le thème, ouvre `LoginFrame` |
+| UI principale | `client/view/ChatFrame.java` | Layout 4 colonnes, rendu des messages, présence, emojis |
+| Thème / icône | `client/styles/Theme.java` | Palette, polices, `appIcon()` (logo), factories |
+| Composants UI | `client/styles/Components.java` | Avatars circulaires, groupes de messages |
+| Socket client | `client/network/ClientSocket.java` | Envoi/réception des lignes du protocole |
+| Session (mémoire) | `client/util/Session.java` | Utilisateur courant + clés cryptographiques |
 
 ---
 
-## 🔄 **Flux de Messagerie**
+## 7. Configuration
 
-### **Utilisateur A envoie un message à B**
-
-```
-1. Interface JavaFX : User A tape message
-2. ChatWindow.sendMessage(messageText)
-3. MessageService.createMessage(from_A, to_B, text)
-4. CryptoManager.encrypt(text) → AES (CBC)
-5. CryptoManager.sign(hash) → RSA Privé A
-6. Client.sendToServer(encrypted_msg, signature)
-7. Serveur reçoit via ClientHandler
-8. MessageDAO.saveMessage(encrypted_msg, signature)
-9. Serveur envoie notification à Client B
-10. Client B reçoit notification
-11. Client B affiche "Nouveau message de A"
-12. User B clique → MessageService.getMessages(A, B)
-13. CryptoManager.decrypt(encrypted_msg) → AES
-14. CryptoManager.verify(signature) → RSA Public A
-15. Message affiché dans ChatWindow
-```
+Tout est centralisé dans `src/resources/database.properties` (surchargé par variables
+d'environnement) : `db.url` / `db.username` / `db.password`, `server.host` / `server.port`,
+`client.connect.host` / `client.connect.port`, et `app.accent` (couleur d'accent de l'UI).
 
 ---
 
-## 🔑 **Classes Clés à Implémenter**
+## 8. Technologies
 
-### **1. Model - User.java**
-```java
-public class User {
-    private int userId;
-    private String username;
-    private String email;
-    private String passwordHash;
-    private String publicKeyRSA;
-    private LocalDateTime createdAt;
-    private boolean isActive;
-    
-    // Getters/Setters
-}
-```
-
-### **2. Model - Message.java**
-```java
-public class Message {
-    private int messageId;
-    private int senderId;
-    private int receiverId;
-    private String encryptedContent;  // Chiffré AES
-    private String iv;                 // IV pour CBC
-    private String signature;          // Signature RSA
-    private LocalDateTime createdAt;
-    private boolean isRead;
-    
-    // Getters/Setters
-}
-```
-
-### **3. Crypto - CryptoManager.java**
-```java
-public class CryptoManager {
-    // Utilise les classes de votre TP !
-    private CryptoAES aesEncryptor;
-    private CryptoRSA rsaEncryptor;
-    
-    public String encryptMessage(String plainText, String aesKey)
-    public String decryptMessage(String encryptedText, String aesKey)
-    public String signMessage(String message)
-    public boolean verifySignature(String message, String signature)
-    public KeyPair generateRSAKeyPair()
-}
-```
-
-### **4. Network - Server.java**
-```java
-public class Server {
-    private ServerSocket serverSocket;
-    private ExecutorService threadPool = Executors.newFixedThreadPool(10);
-    private Map<Integer, ClientHandler> connectedClients;
-    
-    public void start(int port)
-    public void handleClient(Socket clientSocket)
-    public void broadcastMessage(Message message)
-    public void shutdown()
-}
-```
-
-### **5. Network - Client.java**
-```java
-public class Client {
-    private Socket socket;
-    private PrintWriter out;
-    private BufferedReader in;
-    private User currentUser;
-    
-    public void connect(String host, int port)
-    public void sendMessage(Message message)
-    public Message receiveMessage()
-    public void disconnect()
-}
-```
-
-### **6. DAO - UserDAO.java**
-```java
-public class UserDAO {
-    public User createUser(String username, String email, String passwordHash, String publicKey)
-    public User getUserById(int userId)
-    public User getUserByUsername(String username)
-    public List<User> getAllUsers()
-    public boolean updateUser(User user)
-    public boolean deleteUser(int userId)
-}
-```
-
-### **7. DAO - MessageDAO.java**
-```java
-public class MessageDAO {
-    public Message saveMessage(Message message)
-    public List<Message> getConversation(int userId1, int userId2)
-    public List<Message> getUnreadMessages(int userId)
-    public void markAsRead(int messageId)
-    public boolean deleteMessage(int messageId)
-}
-```
-
-### **8. Service - AuthService.java**
-```java
-public class AuthService {
-    public boolean register(String username, String email, String password)
-    public User login(String username, String password)
-    public boolean verifyPassword(String plainPassword, String hash)
-    public String hashPassword(String password)
-    public String generatePublicPrivateKeyPair()
-}
-```
-
----
-
-## 🎨 **Interface Utilisateur (JavaFX)**
-
-### **Fenêtre de Connexion**
-```
-┌──────────────────────────┐
-│    SecureChat Login      │
-├──────────────────────────┤
-│ Username: [________]     │
-│ Password: [________]     │
-│                          │
-│  [Login]  [Register]     │
-└──────────────────────────┘
-```
-
-### **Fenêtre de Chat Principal**
-```
-┌──────────────────────────────────────┐
-│       SecureChat - [username]        │
-├──────────┬──────────────────────────┤
-│          │                          │
-│ Users    │      Messages            │
-│          │                          │
-│ UserA    │  UserA: Hello!           │
-│ UserB  ◄─┤  You: Hi there!          │
-│ UserC    │  UserA: How are you?     │
-│          │                          │
-│ [Search] │ [Message Input      ]    │
-│          │ [        Send      ]     │
-└──────────┴──────────────────────────┘
-```
-
----
-
-## 📊 **Timeline Réaliste (10 jours)**
-
-### **Jour 1-2 : Fondations (BDD + Models)**
-- [ ] Installer/Configurer MySQL/PostgreSQL
-- [ ] Créer schéma BDD
-- [ ] Créer classes Model (User, Message)
-- [ ] Implémenter DatabaseManager
-
-### **Jour 2-3 : Authentification**
-- [ ] Implémenter UserDAO
-- [ ] Implémenter AuthService (Login/Register)
-- [ ] Hash sécurisé des mots de passe (bcrypt)
-- [ ] Générer clés RSA utilisateur
-
-### **Jour 4-5 : Réseau**
-- [ ] Implémenter Server (ServerSocket)
-- [ ] Implémenter ClientHandler (multi-client)
-- [ ] Implémenter Client (Socket)
-- [ ] Protocole d'échange (serialization)
-
-### **Jour 5-6 : Cryptographie**
-- [ ] Implémenter CryptoManager
-- [ ] Intégrer CryptoAES/CryptoRSA (votre TP)
-- [ ] Chiffrement/Déchiffrement messages
-- [ ] Signature numérique
-
-### **Jour 7 : Messagerie**
-- [ ] Implémenter MessageDAO
-- [ ] Implémenter MessageService
-- [ ] Sauvegarde messages BDD
-- [ ] Récupération conversations
-
-### **Jour 8-9 : Interface JavaFX**
-- [ ] LoginWindow (Login/Register)
-- [ ] ChatWindow (principale)
-- [ ] UserListPanel (liste utilisateurs)
-- [ ] MessagePanel (affichage messages)
-- [ ] Intégration Backend
-
-### **Jour 10 : Tests + Finitions**
-- [ ] Tests fonctionnels complets
-- [ ] Correction bugs
-- [ ] Documentation
-- [ ] Préparation présentation
-
----
-
-## ✅ **Checklist Minimum pour Réussir**
-
-- [ ] Authentification fonctionnelle
-- [ ] 2 utilisateurs peuvent se connecter simultanément
-- [ ] Envoi/réception de messages
-- [ ] Messages chiffrés avec AES
-- [ ] Signature avec RSA
-- [ ] Historique des messages
-- [ ] Interface JavaFX présentable
-- [ ] Base de données fonctionnelle
-- [ ] Code organisé (MVC)
-
----
-
-## 🚀 **Bonus (si temps restant)**
-
-- [ ] Avatars utilisateurs
-- [ ] Recherche d'utilisateurs
-- [ ] Notifications en temps réel
-- [ ] Indicateur "En ligne/Hors ligne"
-- [ ] Suppression/Édition messages
-- [ ] Groupes de chat
-- [ ] Logs de sécurité
-- [ ] Dashboard admin
+- **Java 21**, **Swing** + **FlatLaf 3.5.4**
+- **PostgreSQL 15+** via **JDBC**
+- **Maven**
+- **JCA** (AES/RSA) + **BCrypt** (`at.favre.lib`)
+- Sockets TCP en texte (protocole maison ligne par ligne)

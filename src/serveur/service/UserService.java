@@ -21,15 +21,23 @@ public class UserService {
     }
 
     public Utilisateur findByUsername(String username) {
-        return userRepository.findByUsername(username);
+        Utilisateur u = userRepository.findByUsername(username);
+        if (u != null) u.setOnline(serveur.server.OnlineUsersManager.isOnline(u.getUsername()));
+        return u;
     }
 
     public Utilisateur findById(int userId) {
-        return userRepository.findById(userId);
+        Utilisateur u = userRepository.findById(userId);
+        if (u != null) u.setOnline(serveur.server.OnlineUsersManager.isOnline(u.getUsername()));
+        return u;
     }
 
     public List<Utilisateur> findAllActive() {
-        return userRepository.findAllActive();
+        List<Utilisateur> users = userRepository.findAllActive();
+        for (Utilisateur u : users) {
+            u.setOnline(serveur.server.OnlineUsersManager.isOnline(u.getUsername()));
+        }
+        return users;
     }
 
     public void deactivateUser(int userId) {
@@ -40,5 +48,25 @@ public class UserService {
 
     public boolean updateCurrentServer(int userId, Integer serverId) {
         return userRepository.updateCurrentServer(userId, serverId);
+    }
+
+    public boolean updateProfile(Utilisateur user, String username, String profilePicturePath) {
+        if (user == null || username == null || username.trim().isEmpty()) {
+            return false;
+        }
+        String cleanUsername = username.trim();
+        if (!userRepository.isUsernameAvailable(cleanUsername, user.getUserId())) {
+            return false;
+        }
+        boolean ok = userRepository.updateProfile(user.getUserId(), cleanUsername, profilePicturePath);
+        if (ok) {
+            user.setUsername(cleanUsername);
+            user.setProfilePicturePath(profilePicturePath);
+        }
+        return ok;
+    }
+
+    public boolean updatePublicKey(int userId, String publicKeyBase64) {
+        return userRepository.updatePublicKey(userId, publicKeyBase64);
     }
 }

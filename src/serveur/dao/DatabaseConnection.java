@@ -58,6 +58,24 @@ public class DatabaseConnection {
         }
     }
 
+    /** Parse une couleur hexa (ex: "d6a24a" ou "#d6a24a"). */
+    public static java.awt.Color getColorConfig(String propertyKey, String envKey,
+                                                java.awt.Color defaultColor) {
+        String hex = getConfig(propertyKey, envKey);
+        if (hex.isBlank()) return defaultColor;
+        try {
+            hex = hex.replace("#", "").trim();
+            if (hex.length() != 6) return defaultColor;
+            int r = Integer.parseInt(hex.substring(0, 2), 16);
+            int g = Integer.parseInt(hex.substring(2, 4), 16);
+            int b = Integer.parseInt(hex.substring(4, 6), 16);
+            return new java.awt.Color(r, g, b);
+        } catch (NumberFormatException e) {
+            LoggerUtil.warn("Couleur hexa invalide pour " + propertyKey + " : " + hex);
+            return defaultColor;
+        }
+    }
+
     private static Properties loadProperties() {
         Properties props = new Properties();
         String[] localPaths = {

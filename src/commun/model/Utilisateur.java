@@ -19,6 +19,7 @@ public class Utilisateur {
     private String publicKeyRsa;      // Clé publique RSA en Base64
     private String role;
     private Integer currentServerId;
+    private String profilePicturePath;
     private boolean isActive;
     private LocalDateTime createdAt;
     private LocalDateTime lastLogin;
@@ -34,6 +35,7 @@ public class Utilisateur {
         this.passwordHash  = passwordHash;
         this.publicKeyRsa  = publicKeyRsa;
         this.role          = "USER";
+        this.profilePicturePath = null;
         this.isActive      = true;
         this.createdAt     = LocalDateTime.now();
         this.failedLoginAttempts = 0;
@@ -46,13 +48,23 @@ public class Utilisateur {
                        LocalDateTime lastLogin, LocalDateTime lastPasswordChange,
                        int failedLoginAttempts, LocalDateTime accountLockedUntil) {
         this(userId, username, email, passwordHash, publicKeyRsa, "USER", null,
-                isActive, createdAt, lastLogin, lastPasswordChange,
+                null, isActive, createdAt, lastLogin, lastPasswordChange,
                 failedLoginAttempts, accountLockedUntil);
     }
 
     public Utilisateur(int userId, String username, String email, String passwordHash,
                        String publicKeyRsa, String role, Integer currentServerId,
                        boolean isActive, LocalDateTime createdAt,
+                       LocalDateTime lastLogin, LocalDateTime lastPasswordChange,
+                       int failedLoginAttempts, LocalDateTime accountLockedUntil) {
+        this(userId, username, email, passwordHash, publicKeyRsa, role, currentServerId,
+                null, isActive, createdAt, lastLogin, lastPasswordChange,
+                failedLoginAttempts, accountLockedUntil);
+    }
+
+    public Utilisateur(int userId, String username, String email, String passwordHash,
+                       String publicKeyRsa, String role, Integer currentServerId,
+                       String profilePicturePath, boolean isActive, LocalDateTime createdAt,
                        LocalDateTime lastLogin, LocalDateTime lastPasswordChange,
                        int failedLoginAttempts, LocalDateTime accountLockedUntil) {
         this.userId               = userId;
@@ -62,6 +74,7 @@ public class Utilisateur {
         this.publicKeyRsa         = publicKeyRsa;
         this.role                 = role != null ? role : "USER";
         this.currentServerId      = currentServerId;
+        this.profilePicturePath   = profilePicturePath;
         this.isActive             = isActive;
         this.createdAt            = createdAt;
         this.lastLogin            = lastLogin;
@@ -93,6 +106,9 @@ public class Utilisateur {
 
     public Integer getCurrentServerId()    { return currentServerId; }
     public void setCurrentServerId(Integer currentServerId) { this.currentServerId = currentServerId; }
+
+    public String getProfilePicturePath() { return profilePicturePath; }
+    public void setProfilePicturePath(String profilePicturePath) { this.profilePicturePath = profilePicturePath; }
 
     public boolean isActive()              { return isActive; }
     public void    setActive(boolean a)    { this.isActive = a; }

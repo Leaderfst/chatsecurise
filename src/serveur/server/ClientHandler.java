@@ -38,15 +38,35 @@ public class ClientHandler implements Runnable {
 
                 // Enregistrement : "REGISTER:alice"
                 if (line.startsWith("REGISTER:")) {
+                    String previousUsername = this.username;
                     this.username = line.substring(9).trim();
                     Utilisateur user = userService.findByUsername(username);
                     if (user != null) {
                         this.userId = user.getUserId();
                         this.admin = user.isAdmin();
                     }
+                    if (previousUsername != null && !previousUsername.equals(username)) {
+                        OnlineUsersManager.unregister(previousUsername);
+                    }
                     OnlineUsersManager.register(username, this);
                     LoggerUtil.log("Client enregistré : " + username);
                     out.println("OK:Bienvenue " + username + ":" + (admin ? "ADMIN" : "USER"));
+                    // Presence : informer tout le monde (y compris ce client) de la liste a jour.
+                    OnlineUsersManager.broadcastPresence();
+
+                    // Livrer les messages en attente (hors ligne)
+                    if (userId > 0) {
+                        serveur.dao.MessageDAO msgDao = new serveur.dao.MessageDAO();
+                        List<commun.model.Message> pending = msgDao.getUnreadMessages(userId);
+                        for (commun.model.Message m : pending) {
+                            Utilisateur sender = userService.findById(m.getSenderId());
+                            String senderName = sender != null ? sender.getUsername() : "inconnu";
+                            out.println("FROM:" + senderName + ":" + m.getEncryptedContent());
+                            msgDao.markAsRead(m.getMessageId());
+                        }
+                        if (!pending.isEmpty())
+                            LoggerUtil.log("Messages en attente livres a " + username + " : " + pending.size());
+                    }
                     continue;
                 }
 
@@ -86,8 +106,7 @@ public class ClientHandler implements Runnable {
                         String to      = parts[1];
                         String from    = parts[2];
                         String content = parts[3];
-                        OnlineUsersManager.send(to, "FROM:" + from + ":" + content);
-                        LoggerUtil.log("Routé : " + from + " → " + to);
+                        sendPrivateMessage(to, from, content);
                     }
                     continue;
                 }
@@ -98,6 +117,7 @@ public class ClientHandler implements Runnable {
             if (username != null) {
                 if (userId > 0) userService.updateCurrentServer(userId, null);
                 OnlineUsersManager.unregister(username);
+                OnlineUsersManager.broadcastPresence();   // presence : notifier le depart
                 LoggerUtil.log("Client déconnecté : " + username);
             }
             clients.remove(this);
@@ -139,6 +159,11 @@ public class ClientHandler implements Runnable {
                 out.println("ERROR:Serveur arrete.");
                 return;
             }
+            Utilisateur user = userService.findById(userId);
+            if (!chatServerService.userHasAccess(user, serverId)) {
+                out.println("ERROR:Acces refuse. Demandez a un administrateur de vous assigner a ce serveur.");
+                return;
+            }
             currentServerId = serverId;
             if (userId > 0) userService.updateCurrentServer(userId, serverId);
             out.println("JOINED:" + serverId + ":" + server.getName());
@@ -165,12 +190,42 @@ public class ClientHandler implements Runnable {
             out.println("ERROR:Serveur indisponible.");
             return;
         }
+        Utilisateur user = userService.findById(userId);
+        if (!chatServerService.userHasAccess(user, currentServerId)) {
+            disconnectFromCurrentServer("ERROR:Acces au serveur retire par un administrateur.");
+            return;
+        }
         OnlineUsersManager.saveServerMessage(currentServerId, username, content);
         OnlineUsersManager.broadcastToServer(
                 currentServerId,
                 "FROM_SERVER:" + currentServerId + ":" + username + ":" + content,
                 username);
         OnlineUsersManager.broadcastAll("SERVER_BADGE:" + currentServerId);
+    }
+
+    private void sendPrivateMessage(String to, String from, String content) {
+        ClientHandler recipient = OnlineUsersManager.getHandler(to);
+        if (recipient != null) {
+            // En ligne : livraison immediate
+            recipient.deliver("FROM:" + from + ":" + content);
+            out.println("PRIVATE_SENT:" + to + ":" + content);
+            LoggerUtil.log("Message prive : " + from + " -> " + to);
+        } else {
+            // Hors ligne : stockage en base pour livraison differee
+            Utilisateur senderUser = userService.findByUsername(from);
+            Utilisateur receiverUser = userService.findByUsername(to);
+            if (senderUser != null && receiverUser != null) {
+                commun.model.Message msg = new commun.model.Message(
+                        0, senderUser.getUserId(), receiverUser.getUserId(),
+                        content, "", "", null, false, false, false);
+                serveur.dao.MessageDAO msgDao = new serveur.dao.MessageDAO();
+                msgDao.saveMessage(msg);
+                out.println("PRIVATE_SENT:" + to + ":" + content);
+                LoggerUtil.log("Message stocke pour " + to + " (hors ligne) : " + from);
+            } else {
+                out.println("ERROR:Destinataire introuvable.");
+            }
+        }
     }
 
     private void setServerRunning(String serverIdText, boolean running) {

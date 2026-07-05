@@ -32,4 +32,8 @@ public class ProfileController {
             user.setOnline(status);
         }
     }
+
+    public boolean updateProfile(Utilisateur user, String username, String profilePicturePath) {
+        return userService.updateProfile(user, username, profilePicturePath);
+    }
 }
