@@ -14,7 +14,7 @@ import java.util.List;
  * CORRECTIONS :
  *  - sender était une String → senderId/receiverId sont des int (FK UTILISATEUR)
  *  - Délègue au serveur.service.MessageService pour la logique métier
- *  - AES sans IV → AES-256-CBC avec IV (géré dans serveur.service.MessageService)
+ *  - AES sans IV → AES-256-GCM avec nonce (géré dans serveur.service.MessageService)
  */
 public class MessageService {
 

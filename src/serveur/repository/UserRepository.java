@@ -77,4 +77,13 @@ public class UserRepository {
     public boolean updatePublicKey(int userId, String publicKeyBase64) {
         return userDAO.updatePublicKey(userId, publicKeyBase64);
     }
+
+    public boolean updateKeyMaterial(int userId, String publicKeyBase64,
+                                     String encryptedPrivateKey, String privateKeyIvHex) {
+        return userDAO.updateKeyMaterial(userId, publicKeyBase64, encryptedPrivateKey, privateKeyIvHex);
+    }
+
+    public String[] getPrivateKeyMaterial(int userId) {
+        return userDAO.getPrivateKeyMaterial(userId);
+    }
 }

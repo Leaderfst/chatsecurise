@@ -16,7 +16,7 @@ import java.util.List;
  * Service de messagerie côté serveur.
  * CORRECTIONS :
  *  - senderId/receiverId : String → int (FK vers UTILISATEUR)
- *  - AES sans IV → AES-256-CBC avec IV aléatoire (stocké dans MESSAGE.iv)
+ *  - AES sans IV → AES-256-GCM avec nonce aléatoire (stocké dans MESSAGE.iv)
  *  - Signature RSA intégrée (stockée dans MESSAGE.signature)
  *  - Ajout getConversation, getUnreadMessages, markAsRead, deleteMessage
  */
@@ -29,11 +29,11 @@ public class MessageService {
                                String plainContent, SecretKey aesKey,
                                PrivateKey senderPrivateKey) throws Exception {
 
-        // 1. Générer IV aléatoire
+        // 1. Générer un nonce aléatoire
         byte[] ivBytes = AESManager.generateIv();
         String ivHex   = AESManager.ivToHex(ivBytes);
 
-        // 2. Chiffrement AES-256-CBC
+        // 2. Chiffrement AES-256-GCM (authentifié)
         String encryptedContent = AESManager.encrypt(plainContent, aesKey, ivBytes);
 
         // 3. Signature RSA-SHA256 sur le contenu chiffré

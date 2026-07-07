@@ -3,8 +3,10 @@ package serveur.service;
 import commun.model.Utilisateur;
 import commun.exception.AuthenticationException;
 import serveur.repository.UserRepository;
+import serveur.security.KeyVault;
 import serveur.security.PasswordHasher;
 import serveur.security.RSAKeyManager;
+import serveur.security.SessionKeyDeriver;
 import serveur.util.LoggerUtil;
 
 import java.security.KeyPair;
@@ -48,7 +50,7 @@ public class AuthService {
         // Génération paire RSA pour le nouvel utilisateur
         KeyPair keyPair  = RSAKeyManager.generateKeyPair();
         String publicKey = RSAKeyManager.publicKeyToString(keyPair.getPublic());
-        // La clé privée doit être renvoyée au client et stockée localement (jamais en DB)
+        // La clé privée n'est stockée que chiffrée par la clé dérivée du mot de passe (KeyVault)
 
         String passwordHash = PasswordHasher.hash(plainPassword);
 
@@ -57,6 +59,13 @@ public class AuthService {
         boolean saved = userRepository.save(user);
 
         if (saved) {
+            // Persister la clé privée chiffrée pour que la même paire RSA
+            // survive aux connexions suivantes (voir KeyVault).
+            Utilisateur savedUser = userRepository.findByUsername(username);
+            if (savedUser != null) {
+                javax.crypto.SecretKey sessionKey = SessionKeyDeriver.derive(plainPassword, username);
+                KeyVault.persist(savedUser, keyPair, sessionKey, new UserService());
+            }
             LoggerUtil.log("Inscription réussie : " + username);
         }
         return saved;

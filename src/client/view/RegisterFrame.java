@@ -106,7 +106,7 @@ public class RegisterFrame extends JFrame {
         registerBtn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
         registerBtn.addActionListener(e -> doRegister());
 
-        JLabel loginLink = new JLabel("Log in");
+        JLabel loginLink = new JLabel("Se connecter");
         loginLink.setFont(new Font("Segoe UI", Font.BOLD, 12));
         loginLink.setForeground(Theme.ACCENT);
         loginLink.setCursor(new Cursor(Cursor.HAND_CURSOR));
@@ -218,11 +218,11 @@ public class RegisterFrame extends JFrame {
 
         // Note: admin=false par defaut (l'admin est un role, pas une option d'inscription)
         if (registerController.register(username, email, password, false)) {
-            JOptionPane.showMessageDialog(this, "Compte cree ! Vous pouvez maintenant vous connecter.");
+            JOptionPane.showMessageDialog(this, "Compte crée ! Vous pouvez maintenant vous connecter.");
             new LoginFrame().setVisible(true);
             dispose();
         } else {
-            errorLabel.setText("Nom d'utilisateur ou email deja utilise.");
+            errorLabel.setText("Nom d'utilisateur ou émail déjà utilisé.");
         }
     }
 }

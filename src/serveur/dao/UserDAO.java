@@ -217,6 +217,41 @@ public class UserDAO {
         return false;
     }
 
+    public boolean updateKeyMaterial(int userId, String publicKeyBase64,
+                                     String encryptedPrivateKey, String privateKeyIvHex) {
+        String sql = "UPDATE UTILISATEUR SET public_key_rsa = ?, encrypted_private_key = ?, "
+                + "private_key_iv = ? WHERE user_id = ?";
+        try (PreparedStatement ps = DatabaseConnection.getConnection().prepareStatement(sql)) {
+            ps.setString(1, publicKeyBase64);
+            ps.setString(2, encryptedPrivateKey);
+            ps.setString(3, privateKeyIvHex);
+            ps.setInt(4, userId);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            LoggerUtil.error("UserDAO.updateKeyMaterial : " + e.getMessage());
+        }
+        return false;
+    }
+
+    /** Retourne {clé privée chiffrée, IV hexadécimal} ou null si absent. */
+    public String[] getPrivateKeyMaterial(int userId) {
+        String sql = "SELECT encrypted_private_key, private_key_iv FROM UTILISATEUR WHERE user_id = ?";
+        try (PreparedStatement ps = DatabaseConnection.getConnection().prepareStatement(sql)) {
+            ps.setInt(1, userId);
+            ResultSet rs = ps.executeQuery();
+            if (rs.next()) {
+                String enc = rs.getString("encrypted_private_key");
+                String iv  = rs.getString("private_key_iv");
+                if (enc != null && !enc.isBlank() && iv != null && !iv.isBlank()) {
+                    return new String[]{enc, iv};
+                }
+            }
+        } catch (SQLException e) {
+            LoggerUtil.error("UserDAO.getPrivateKeyMaterial : " + e.getMessage());
+        }
+        return null;
+    }
+
     public boolean isUsernameAvailable(String username, int currentUserId) {
         String sql = "SELECT 1 FROM UTILISATEUR WHERE username = ? AND user_id <> ?";
         try (PreparedStatement ps = DatabaseConnection.getConnection().prepareStatement(sql)) {

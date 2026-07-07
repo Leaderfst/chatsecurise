@@ -13,7 +13,7 @@ import java.util.Base64;
 /**
  * Test de cryptographie.
  * CORRECTIONS :
- *  - AESUtil.encrypt/decrypt nécessitent maintenant un IV (AES-256-CBC)
+ *  - AESUtil.encrypt/decrypt nécessitent maintenant un nonce (AES-256-GCM)
  *  - Test complet : chiffrement + déchiffrement + signature + vérification
  *  - Test chiffrement RSA d'une clé AES (simulation SESSION_KEY)
  */
@@ -23,7 +23,7 @@ public class CryptoTest {
 
         LoggerUtil.security("=== TEST CRYPTO START ===");
 
-        // ── Test AES-256-CBC ──────────────────────────────────────
+        // ── Test AES-256-GCM ──────────────────────────────────────
         try {
             SecretKey aesKey = AESUtil.generateKey();
             byte[]    iv     = AESUtil.generateIv();

@@ -3,6 +3,8 @@
 Application de messagerie instantanée chiffrée avec interface moderne (Swing + FlatLaf).
 Projet réalisé dans le cadre du module **Sécurité des Systèmes d'Information**.
 
+> 📘 Documentation technique complète : [`docs/documentation-technique.md`](docs/documentation-technique.md)
+
 ---
 
 ## Architecture du projet
@@ -15,7 +17,7 @@ src/
 │   │   ├── RegisterController.java
 │   │   └── ProfileController.java
 │   ├── crypto/           # Primitives cryptographiques
-│   │   ├── AESUtil.java          # Chiffrement AES-256-CBC
+│   │   ├── AESUtil.java          # Chiffrement AES-256-GCM (authentifié)
 │   │   ├── RSAUtil.java          # Chiffrement RSA-2048
 │   │   ├── SignatureUtil.java    # Signature numérique RSA
 │   │   └── KeyGeneratorUtil.java # Génération de clés
@@ -108,7 +110,7 @@ src/
 
 **Étape 1** — Le mot de passe est vérifié via BCrypt contre le hash stocké en base.
 **Étape 2** — Une clé AES-256 est dérivée du mot de passe (`SessionKeyDeriver`, PBKDF2). Cette clé est **déterministe** : même mot de passe = même clé.
-**Étape 3** — Une paire RSA-2048 est générée. La clé publique est persistée en base (`UTILISATEUR.public_key_rsa`) pour que les autres utilisateurs puissent chiffrer des messages à destination de cet utilisateur. La clé privée reste en mémoire (session).
+**Étape 3** — `KeyVault` recharge la paire RSA-2048 de l'utilisateur : la clé privée stockée en base (`encrypted_private_key`, chiffrée AES avec la clé de session) est déchiffrée et placée en mémoire. Si aucune paire n'est stockée (ou indéchiffrable), une nouvelle est générée et persistée — clé publique dans `public_key_rsa`, clé privée chiffrée par la clé de session.
 
 ### 2. Envoi d'un message privé (DM)
 
@@ -118,7 +120,7 @@ src/
 └────┬─────┘          └────┬─────┘          └────┬─────┘
      │                     │                     │
      │ 1. AESUtil.encrypt(texte, cléAES_Alice, IV)
-     │    → ciphertext (AES-256-CBC)             │
+     │    → ciphertext (AES-256-GCM)             │
      │                     │                     │
      │ 2. RSAKeyManager.encryptWithPublicKey(    │
      │       cléAES_Alice, cléPublique_Bob)      │
@@ -141,7 +143,7 @@ src/
      │                     │            → texte clair
 ```
 
-**Étape 1** — Alice chiffre son message avec sa clé de session AES-256-CBC et un IV aléatoire.
+**Étape 1** — Alice chiffre son message avec sa clé de session en AES-256-GCM et un nonce aléatoire (le tag d'authentification garantit l'intégrité : tout payload altéré est rejeté au déchiffrement).
 **Étape 2** — Alice chiffre sa clé AES avec la clé publique RSA de Bob (récupérée depuis la base de données).
 **Étape 3** — Le payload `encryptedKey|IV|ciphertext` est envoyé au serveur.
 **Étape 4-5** — Le serveur livre le message immédiatement si Bob est connecté, sinon le stocke en base pour livraison différée.
@@ -149,22 +151,41 @@ src/
 
 ### 3. Messages en salon (Room)
 
-Les messages en salon sont envoyés en clair via le protocole `SERVER_MESSAGE:` (le chiffrement de salon n'est pas encore implémenté). Le serveur les diffuse à tous les membres connectés du salon.
+Les messages en salon sont chiffrés par `RoomCipher` (chiffrement de groupe hybride) :
+
+1. Une clé AES-256 **aléatoire** est générée pour **chaque message** (jamais la clé de
+   session personnelle, qui protégerait aussi les messages privés de l'expéditeur).
+2. Le contenu est chiffré en AES-256-GCM avec cette clé et un nonce aléatoire
+   (intégrité garantie par le tag d'authentification).
+3. La clé AES est enveloppée en RSA-2048 OAEP pour **chaque membre** du salon
+   (accès `USER_SERVER_ACCESS` + administrateurs), expéditeur inclus.
+4. Le payload `ENC|IV|ciphertext|user1=cléEnv1,user2=cléEnv2,…` transite via
+   `SERVER_MESSAGE:` ; le serveur le relaie et l'historise **tel quel** (opaque).
+5. Chaque destinataire retrouve son entrée, déchiffre la clé AES avec sa clé
+   privée RSA, puis le message. Un utilisateur ajouté au salon **après** l'envoi
+   ne peut pas lire les messages antérieurs (pas de clé enveloppée pour lui).
 
 ### 4. Persistance des clés
 
 | Clé | Stockage | Durée de vie |
 |---|---|---|
-| Clé publique RSA | `UTILISATEUR.public_key_rsa` (Base64) | Persistante |
-| Clé privée RSA | `Session.privateKey` (mémoire) | Session |
-| Clé AES session | `Session.sessionKey` (mémoire) | Session (dérivée du mot de passe) |
+| Clé publique RSA | `UTILISATEUR.public_key_rsa` (Base64) | Persistante (stable entre les connexions) |
+| Clé privée RSA | `UTILISATEUR.encrypted_private_key` (chiffrée AES avec la clé de session) + `Session.privateKey` (mémoire) | Persistante ; déchiffrable uniquement avec le mot de passe |
+| Clé AES session | `Session.sessionKey` (mémoire) | Session (dérivée du mot de passe, déterministe) |
+| Clé AES de message salon | Aléatoire, enveloppée RSA par membre dans le payload | Un seul message |
 | Messages chiffrés | `MESSAGE` table | Persistant (jusqu'à livraison) |
+
+> **Stabilité des clés RSA** — à la connexion, `KeyVault` recharge la paire RSA
+> stockée (clé privée déchiffrée avec la clé de session PBKDF2) au lieu d'en
+> régénérer une. Les messages hors-ligne et l'historique de salon restent donc
+> déchiffrables d'une session à l'autre. Une nouvelle paire n'est générée que si
+> aucune n'est stockée ou si elle est indéchiffrable (mot de passe changé).
 
 ### 5. Résumé des algorithmes
 
 | Usage | Algorithme | Taille de clé | Mode |
 |---|---|---|---|
-| Chiffrement message | AES | 256 bits | CBC avec IV aléatoire (PKCS5Padding) |
+| Chiffrement message | AES | 256 bits | GCM, nonce aléatoire 96 bits, tag d'authentification 128 bits |
 | Échange de clé | RSA | 2048 bits | OAEP avec SHA-256 et MGF1 |
 | Hash mot de passe | BCrypt | — | 12 rounds |
 | Dérivation clé session | PBKDF2 (SessionKeyDeriver) | 256 bits | — |
@@ -182,7 +203,7 @@ Communication en lignes de texte UTF-8 (`\n`), une commande par ligne.
 | `REGISTER:<username>` | S'identifie auprès du serveur (déclenche la diffusion de présence) |
 | `JOIN_SERVER:<serverId>` | Rejoint un salon |
 | `LEAVE_SERVER` | Quitte le salon courant |
-| `SERVER_MESSAGE:<contenu>` | Envoie un message dans le salon courant |
+| `SERVER_MESSAGE:<contenu>` | Envoie un message dans le salon courant (`contenu` = payload chiffré `ENC\|IV\|ciphertext\|clésEnveloppées`) |
 | `TO:<dest>:<exp>:<payload>` | Message privé (`payload` = `cléAESchiffrée\|IV\|ciphertext`) |
 | `ADMIN_START:<serverId>` / `ADMIN_STOP:<serverId>` | Démarre / arrête un salon (admin) |
 | `ADMIN_BROADCAST:<contenu>` | Annonce globale (admin) |
@@ -195,7 +216,7 @@ Communication en lignes de texte UTF-8 (`\n`), une commande par ligne.
 | `ONLINE_USERS:<u1,u2,…>` | **Liste des utilisateurs en ligne** — diffusée à chaque (dé)connexion |
 | `JOINED:<serverId>:<nom>` | Salon rejoint |
 | `LEFT_SERVER` | Salon quitté |
-| `FROM_SERVER:<serverId>:<exp>:<contenu>` | Message de salon |
+| `FROM_SERVER:<serverId>:<exp>:<contenu>` | Message de salon (payload chiffré, déchiffré côté client) |
 | `FROM:<exp>:<payload>` | Message privé reçu |
 | `PRIVATE_SENT:<dest>:<contenu>` | Accusé d'envoi privé |
 | `SERVER_BADGE:<serverId>` | Notification de message non lu |
@@ -302,6 +323,8 @@ Modèle conceptuel complet (5 tables) :
 | email | VARCHAR(100) UNIQUE | Adresse email |
 | password_hash | VARCHAR(255) | Hash BCrypt |
 | public_key_rsa | TEXT | Clé publique RSA (Base64) |
+| encrypted_private_key | TEXT | Clé privée RSA chiffrée (AES, clé de session) |
+| private_key_iv | VARCHAR(64) | IV du chiffrement de la clé privée |
 | role | VARCHAR(20) | USER ou ADMIN |
 | is_active | BOOLEAN | Compte actif |
 
@@ -406,6 +429,8 @@ mvn exec:java -Dexec.mainClass="main.MainClient"
 
 - Authentification sécurisée (BCrypt)
 - Chiffrement de bout en bout des messages privés (AES-256 + RSA-2048)
+- Chiffrement de bout en bout des salons (clé AES par message, enveloppée RSA pour chaque membre)
+- Paire RSA stable entre les connexions (clé privée stockée chiffrée par la clé dérivée du mot de passe)
 - Salons de discussion multi-utilisateurs
 - Gestion des accès utilisateurs par salon
 - CRUD des salons (administrateur)

@@ -4,6 +4,7 @@ import client.controller.LoginController;
 import client.styles.Theme;
 import client.util.Session;
 import commun.model.Utilisateur;
+import serveur.security.KeyVault;
 import serveur.security.RSAKeyManager;
 import serveur.security.SessionKeyDeriver;
 
@@ -191,29 +192,13 @@ public class LoginFrame extends JFrame {
                     if (user != null) {
                         try {
                             SecretKey sessionKey = SessionKeyDeriver.derive(password, username);
-                            // Charger la cle publique existante ou en generer une nouvelle
-                            // Tester la cle existante en base, sinon en generer une nouvelle
-                            String existingKey = user.getPublicKeyRsa();
-                            KeyPair keyPair = null;
-                            if (existingKey != null && !existingKey.isBlank()
-                                    && existingKey.matches("^[A-Za-z0-9+/=]{100,}$")) {
-                                try {
-                                    java.security.PublicKey pubKey = RSAKeyManager.stringToPublicKey(existingKey);
-                                    // Tester que la cle est utilisable (chiffrement factice)
-                                    RSAKeyManager.encryptWithPublicKey(new byte[]{0}, pubKey);
-                                    LoggerUtil.log("Cle RSA existante valide pour " + username);
-                                } catch (Exception e) {
-                                    LoggerUtil.warn("Cle RSA existante invalide pour " + username + " : " + e.getMessage());
-                                    existingKey = null;
-                                }
-                            }
-                            keyPair = RSAKeyManager.generateKeyPair();
-                            String pubKeyB64 = RSAKeyManager.publicKeyToString(keyPair.getPublic());
-                            new serveur.service.UserService().updatePublicKey(user.getUserId(), pubKeyB64);
+                            // Recharger la paire RSA persistante (cle privee chiffree en base
+                            // avec la cle de session) ; en generer une seulement si absente
+                            // ou indechiffrable. La paire reste ainsi stable entre les
+                            // connexions : messages hors-ligne et salons restent lisibles.
+                            KeyPair keyPair = KeyVault.loadOrCreate(user, sessionKey);
                             RSAKeyManager.addPublicKey(username, keyPair.getPublic());
                             Session.getInstance().open(user, sessionKey, keyPair.getPrivate());
-                            LoggerUtil.log("Paire RSA fraiche generee pour " + username
-                                    + (existingKey == null ? " (ancienne cle invalide ou absente)" : ""));
                             new ChatFrame(user).setVisible(true);
                             dispose();
                         } catch (Exception ex) {

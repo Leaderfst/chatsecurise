@@ -16,8 +16,8 @@ public class Message {
     private int           messageId;
     private int           senderId;
     private int           receiverId;
-    private String        encryptedContent;  // Chiffré AES-256-CBC (Base64)
-    private String        iv;                // Vecteur d'initialisation AES (hex)
+    private String        encryptedContent;  // Chiffré AES-256-GCM, tag inclus (Base64)
+    private String        iv;                // Nonce GCM 12 octets (hex)
     private String        signature;         // Signature RSA-SHA256 (Base64)
     private LocalDateTime createdAt;
     private boolean       isRead;

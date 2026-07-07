@@ -13,6 +13,7 @@ import serveur.util.LoggerUtil;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import client.crypto.AESUtil;
+import client.crypto.RoomCipher;
 import serveur.security.RSAKeyManager;
 
 import javax.crypto.SecretKey;
@@ -130,7 +131,18 @@ public class ChatFrame extends JFrame {
             if (p.length == 4) {
                 int sid = parseServerId(p[1]);
                 boolean mine = currentUser.getUsername().equals(p[2]);
-                addRoomBubble(sid, p[3], mine, p[2]);
+                String content = p[3];
+                if (RoomCipher.isSealed(content)) {
+                    try {
+                        content = RoomCipher.open(content, currentUser.getUsername(),
+                                Session.getInstance().getPrivateKey());
+                        LoggerUtil.log("[AES] Message de salon dechiffre (de " + p[2] + ")");
+                    } catch (Exception e) {
+                        LoggerUtil.error("[CRYPTO] Dechiffrement salon impossible : " + e.getMessage());
+                        content = RoomCipher.UNDECIPHERABLE;
+                    }
+                }
+                addRoomBubble(sid, content, mine, p[2]);
                 if (sid > 0 && !isActiveRoom(sid)) markServerUnread(sid);
             }
             return;
@@ -871,8 +883,8 @@ public class ChatFrame extends JFrame {
         if (selectedPrivatePeer != null) {
             sendPrivateMsg(selectedPrivatePeer, text);
         } else if (selectedServer != null) {
-            clientSocket.sendServerMessage(text);
-            addRoomBubble(selectedServer.getServerId(), text, true, currentUser.getUsername());
+            if (sendRoomMsg(text))
+                addRoomBubble(selectedServer.getServerId(), text, true, currentUser.getUsername());
         } else { JOptionPane.showMessageDialog(this, "Selectionnez un salon ou un contact."); return; }
         messageField.setText("");
     }
@@ -925,13 +937,62 @@ public class ChatFrame extends JFrame {
                 if (selectedPrivatePeer != null) {
                     sendPrivateMsg(selectedPrivatePeer, payload);
                 } else if (selectedServer != null) {
-                    clientSocket.sendServerMessage(payload);
-                    addRoomBubble(selectedServer.getServerId(), payload, true, currentUser.getUsername());
+                    if (sendRoomMsg(payload))
+                        addRoomBubble(selectedServer.getServerId(), payload, true, currentUser.getUsername());
                 }
             } catch (Exception ex) {
                 LoggerUtil.error("Erreur envoi image : " + ex.getMessage());
             }
         }
+    }
+
+    /**
+     * Chiffre et envoie un message dans le salon courant (voir RoomCipher) :
+     * clé AES-256 aléatoire par message, enveloppée RSA pour chaque membre.
+     * Retourne false (rien n'est envoyé) si le chiffrement échoue — pas de
+     * repli en clair pour les salons.
+     */
+    private boolean sendRoomMsg(String text) {
+        try {
+            Map<String, PublicKey> recipients = roomRecipients(selectedServer.getServerId());
+            String sealed = RoomCipher.seal(text, recipients);
+            clientSocket.sendServerMessage(sealed);
+            LoggerUtil.log("[AES] Message de salon chiffre pour " + recipients.size()
+                    + " membre(s) : " + String.join(", ", recipients.keySet()));
+            return true;
+        } catch (Exception e) {
+            LoggerUtil.error("[CRYPTO] Chiffrement salon impossible : " + e.getMessage());
+            addSystemMsg("Message non envoye : chiffrement impossible (" + e.getMessage() + ")");
+            return false;
+        }
+    }
+
+    /**
+     * Destinataires d'un message de salon : membres ayant acces (USER_SERVER_ACCESS)
+     * plus les administrateurs actifs (qui contournent le controle d'acces cote
+     * serveur), soi-meme inclus. Les cles publiques invalides (ex. placeholder
+     * du compte admin initial) sont ignorees.
+     */
+    private Map<String, PublicKey> roomRecipients(int serverId) {
+        Map<String, PublicKey> recipients = new LinkedHashMap<>();
+        List<Utilisateur> users = new ArrayList<>(chatServerService.findMembers(serverId));
+        for (Utilisateur u : new serveur.service.UserService().findAllActive()) {
+            if (u.isAdmin()) users.add(u);
+        }
+        users.add(currentUser);
+        for (Utilisateur u : users) {
+            if (recipients.containsKey(u.getUsername())) continue;
+            String keyStr = u.getPublicKeyRsa();
+            if (keyStr == null || !keyStr.matches("^[A-Za-z0-9+/=]{100,}$")) continue;
+            try {
+                PublicKey pubKey = RSAKeyManager.stringToPublicKey(keyStr);
+                recipients.put(u.getUsername(), pubKey);
+            } catch (Exception e) {
+                LoggerUtil.warn("[RSA] Cle publique invalide pour " + u.getUsername()
+                        + " — membre exclu du chiffrement");
+            }
+        }
+        return recipients;
     }
 
     private void sendPrivateMsg(String to, String text) {
@@ -940,7 +1001,7 @@ public class ChatFrame extends JFrame {
             SecretKey aesKey = Session.getInstance().getSessionKey();
             byte[] iv = AESUtil.generateIv();
             String ciphertext = AESUtil.encrypt(text, aesKey, iv);
-            LoggerUtil.log("[AES] Message chiffre avec la cle de session AES-256-CBC");
+            LoggerUtil.log("[AES] Message chiffre avec la cle de session AES-256-GCM");
             LoggerUtil.log("[AES] IV  : " + AESUtil.ivToHex(iv));
             LoggerUtil.log("[AES] CT  : " + ciphertext.substring(0, Math.min(60, ciphertext.length())) + "...");
 
@@ -1016,7 +1077,7 @@ public class ChatFrame extends JFrame {
                     // --- ETAPE 2 : Dechiffrement AES du message ---
                     byte[] iv = AESUtil.hexToIv(parts[1]);
                     displayText = AESUtil.decrypt(parts[2], aesKey, iv);
-                    LoggerUtil.log("[AES] Message dechiffre (AES-256-CBC) de " + from);
+                    LoggerUtil.log("[AES] Message dechiffre et authentifie (AES-256-GCM) de " + from);
                 }
             }
         } catch (Exception e) {

@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS UTILISATEUR (
     email VARCHAR(100) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     public_key_rsa TEXT NOT NULL,
+    encrypted_private_key TEXT,
+    private_key_iv VARCHAR(64),
     role VARCHAR(20) NOT NULL DEFAULT 'USER',
     current_server_id INT,
     profile_picture_path TEXT,
@@ -72,6 +74,10 @@ CREATE TABLE IF NOT EXISTS CHAT_SERVER (
 ALTER TABLE UTILISATEUR ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'USER';
 ALTER TABLE UTILISATEUR ADD COLUMN IF NOT EXISTS current_server_id INT;
 ALTER TABLE UTILISATEUR ADD COLUMN IF NOT EXISTS profile_picture_path TEXT;
+-- Cle privee RSA chiffree en AES avec la cle de session derivee du mot de passe (PBKDF2).
+-- Permet de conserver la meme paire RSA entre les connexions (messages hors-ligne dechiffrables).
+ALTER TABLE UTILISATEUR ADD COLUMN IF NOT EXISTS encrypted_private_key TEXT;
+ALTER TABLE UTILISATEUR ADD COLUMN IF NOT EXISTS private_key_iv VARCHAR(64);
 
 DO $$
 BEGIN

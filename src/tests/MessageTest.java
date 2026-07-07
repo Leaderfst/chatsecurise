@@ -25,7 +25,7 @@ import java.util.List;
  * RÔLE : Vérifier que toute la chaîne fonctionne de bout en bout :
  *
  *   [Texte clair]
- *       ↓ AES-256-CBC (clé dérivée PBKDF2, IV aléatoire)
+ *       ↓ AES-256-GCM (clé dérivée PBKDF2, nonce aléatoire)
  *   [Contenu chiffré + IV]
  *       ↓ Signature RSA-SHA256 (clé privée expéditeur)
  *   [Contenu + IV + Signature]  → sauvegardé en DB (table MESSAGE)
@@ -158,7 +158,7 @@ public class MessageTest {
 
     // ── 1. Chiffrement AES seul ───────────────────────────────────
     private static void testChiffrementAES() {
-        section("CHIFFREMENT AES-256-CBC");
+        section("CHIFFREMENT AES-256-GCM");
         try {
             String original = "Bonjour Bob, c'est Alice !";
 

@@ -11,8 +11,8 @@ voir le [`README.md`](../README.md) et [`docs/mcd-chat-securise.txt`](mcd-chat-s
 - **Client lourd Swing** stylé avec **FlatLaf** (thème sombre, accent configurable) — pas de JavaFX.
 - **Serveur TCP multithread** : un thread par client connecté.
 - **PostgreSQL** pour la persistance (comptes, salons, accès, messages hors-ligne, clés).
-- **Chiffrement hybride** des messages privés : AES-256-CBC pour le contenu, RSA-2048 (OAEP)
-  pour l'échange de la clé AES ; mots de passe hachés en **BCrypt**.
+- **Chiffrement hybride** des messages privés et de salon : AES-256-GCM (authentifié) pour le
+  contenu, RSA-2048 (OAEP) pour l'échange de la clé AES ; mots de passe hachés en **BCrypt**.
 - Deux points d'entrée : `main.MainServer` et `main.MainClient`.
 
 ```
@@ -122,7 +122,8 @@ Le protocole (lignes de texte, une commande par ligne) est décrit en détail da
 
 | Couche | Classes | Rôle |
 |---|---|---|
-| Client | `client.crypto.AESUtil` | AES-256-CBC (chiffrement du message + IV) |
+| Client | `client.crypto.AESUtil` | AES-256-GCM (chiffrement authentifié du message + nonce) |
+| Client | `client.crypto.RoomCipher` | Chiffrement de groupe des salons (clé AES par message, enveloppée RSA par membre) |
 | Client | `client.crypto.RSAUtil` / `serveur.security.RSAKeyManager` | RSA-2048 OAEP (chiffrement de la clé AES) |
 | Client | `client.crypto.SignatureUtil` | Signature RSA SHA-256 |
 | Partagé | `serveur.security.SessionKeyDeriver` | Dérivation PBKDF2 de la clé de session (déterministe) |

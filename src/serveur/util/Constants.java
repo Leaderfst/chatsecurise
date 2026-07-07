@@ -13,7 +13,7 @@ public class Constants {
 
     // ─── Cryptographie ────────────────────────────────────────────
     public static final int RSA_KEY_SIZE = 2048;
-    public static final int AES_KEY_SIZE = 256;   // AES-256-CBC
+    public static final int AES_KEY_SIZE = 256;   // AES-256-GCM
 
     // ─── Sécurité / Authentification ─────────────────────────────
     public static final int MAX_FAILED_ATTEMPTS    = 5;

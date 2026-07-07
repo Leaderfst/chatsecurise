@@ -69,4 +69,13 @@ public class UserService {
     public boolean updatePublicKey(int userId, String publicKeyBase64) {
         return userRepository.updatePublicKey(userId, publicKeyBase64);
     }
+
+    public boolean updateKeyMaterial(int userId, String publicKeyBase64,
+                                     String encryptedPrivateKey, String privateKeyIvHex) {
+        return userRepository.updateKeyMaterial(userId, publicKeyBase64, encryptedPrivateKey, privateKeyIvHex);
+    }
+
+    public String[] getPrivateKeyMaterial(int userId) {
+        return userRepository.getPrivateKeyMaterial(userId);
+    }
 }
